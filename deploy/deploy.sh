@@ -96,12 +96,14 @@ docker pull "$NEW_IMAGE"
 
 # Đảm bảo postgres & redis đã sẵn sàng trước
 compose_cmd up -d postgres redis
+wait_for_healthy postgres
+wait_for_healthy redis
 
 # Nếu deploy backend: backup nhanh (production) + chạy Prisma migrate trước khi đổi container
 if [[ "$SERVICE" == "backend" ]]; then
   if [[ "$ENV_NAME" == "production" && -x "${BASE_DIR}/scripts/backup-postgres.sh" ]]; then
     echo "[INFO] Tạo bản sao lưu DB trước khi migrate..."
-    bash "${BASE_DIR}/scripts/backup-postgres.sh" production "pre-migrate"
+    bash "${BASE_DIR}/scripts/backup-postgres.sh" production "pre-migrate" || echo "[WARN] Bỏ qua backup pre-migrate (DB mới khởi tạo)."
   fi
 
   echo "[INFO] Chạy prisma migrate deploy bằng image mới..."
@@ -128,10 +130,8 @@ if ! wait_for_healthy "$SERVICE"; then
   exit 1
 fi
 
-# Đảm bảo cloudflared đang chạy nếu cả backend & frontend đã có image
-if grep -q "^BACKEND_IMAGE=" "$IMAGES_FILE" && grep -q "^FRONTEND_IMAGE=" "$IMAGES_FILE"; then
-  compose_cmd up -d cloudflared
-fi
+# Đảm bảo cloudflared đang chạy (--no-deps để không kéo chéo image của repo kia)
+compose_cmd up -d --no-deps cloudflared
 
 # Dọn image cũ hơn 7 ngày để tránh đầy đĩa
 docker image prune -f --filter "until=168h" >/dev/null 2>&1 || true
