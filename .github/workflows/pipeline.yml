@@ -1,0 +1,262 @@
+name: pipeline
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  build-test:
+    name: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # Biến tối thiểu để test/e2e chạy; giá trị giả, không phải secret thật
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apt_test
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      JWT_SECRET: ci-only-secret-khong-dung-that
+      NODE_ENV: test
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: apt_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run lint
+      - run: npm run dup
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm run test:cov
+      - run: npm run build
+      - name: Verify committed OpenAPI contract
+        run: |
+          test -f openapi.json
+          test -f openapi-inventory.json
+          cp openapi.json /tmp/apt-openapi.json
+          cp openapi-inventory.json /tmp/apt-openapi-inventory.json
+          node dist/openapi/generate.js
+          cmp /tmp/apt-openapi.json openapi.json
+          cmp /tmp/apt-openapi-inventory.json openapi-inventory.json
+          node scripts/check-openapi-coverage.cjs
+          node --test scripts/check-openapi-coverage.test.cjs
+          node scripts/test-openapi-contract.cjs
+          node --test scripts/check-openapi-breaking.test.cjs
+      - name: Check for breaking API changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          if git show "origin/${BASE_BRANCH}:openapi.json" > /tmp/apt-base-openapi.json 2>/dev/null; then
+            node scripts/check-openapi-breaking.cjs /tmp/apt-base-openapi.json openapi.json
+          else
+            echo '::warning::Base branch has no OpenAPI baseline; breaking-change check skipped.'
+          fi
+      - name: Báo cáo coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: coverage-backend, path: coverage, if-no-files-found: ignore }
+      - name: SonarCloud
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v7
+
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.18.4"
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: Quét secret toàn lịch sử (gitleaks)
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          ./gitleaks detect --source . --redact --verbose
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Review phụ thuộc trên PR
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+
+  package:
+    name: package
+    needs: [build-test, security]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read, packages: write }
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tên image (chữ thường)
+        id: meta
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          BRANCH_TAG="${GITHUB_REF_NAME}"
+          echo "image=${IMAGE}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "repo=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "branch_tag=${BRANCH_TAG}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.branch_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-staging:
+    name: deploy-staging
+    needs: package
+    # Staging chỉ bật khi cần kiểm thử (bấm Run workflow trên nhánh develop) để tiết kiệm RAM cho production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions: { contents: read, packages: read }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra secret VPS
+        id: guard
+        env:
+          READY: ${{ secrets.VPS_SSH_KEY != '' && secrets.VPS_KNOWN_HOSTS != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' }}
+        run: |
+          echo "ready=${READY}" >> "$GITHUB_OUTPUT"
+          [ "$READY" = "true" ] || echo "::warning::Thiếu secret VPS (VPS_SSH_KEY, VPS_KNOWN_HOSTS, VPS_HOST, VPS_USER) trong Environment staging nên bỏ qua deploy."
+      - name: Cấu hình SSH
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Đồng bộ cấu hình deploy lên VPS (staging)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "mkdir -p /opt/apt/staging /opt/apt/scripts /opt/apt/backups/staging"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/docker-compose.yml "$TARGET:/opt/apt/staging/docker-compose.yml"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/deploy.sh deploy/backup-postgres.sh deploy/staging-ctl.sh "$TARGET:/opt/apt/scripts/"
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "sed -i 's/\r$//' /opt/apt/scripts/*.sh && chmod +x /opt/apt/scripts/*.sh"
+      - name: Đăng nhập GHCR trên VPS
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+      - name: Deploy backend (staging)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          IMAGE: ${{ needs.package.outputs.image }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "flock /tmp/apt-deploy-staging.lock bash /opt/apt/scripts/deploy.sh staging backend '$IMAGE'"
+      - name: Đăng xuất GHCR trên VPS
+        if: always() && steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker logout ghcr.io" || true
+
+  deploy-production:
+    name: deploy-production
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions: { contents: read, packages: read }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra secret VPS
+        id: guard
+        env:
+          READY: ${{ secrets.VPS_SSH_KEY != '' && secrets.VPS_KNOWN_HOSTS != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' }}
+        run: |
+          echo "ready=${READY}" >> "$GITHUB_OUTPUT"
+          [ "$READY" = "true" ] || echo "::warning::Thiếu secret VPS (VPS_SSH_KEY, VPS_KNOWN_HOSTS, VPS_HOST, VPS_USER) trong Environment production nên bỏ qua deploy."
+      - name: Cấu hình SSH
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Đồng bộ cấu hình deploy lên VPS (production)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "mkdir -p /opt/apt/production /opt/apt/scripts /opt/apt/backups/production"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/docker-compose.yml "$TARGET:/opt/apt/production/docker-compose.yml"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/deploy.sh deploy/backup-postgres.sh deploy/staging-ctl.sh "$TARGET:/opt/apt/scripts/"
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "sed -i 's/\r$//' /opt/apt/scripts/*.sh && chmod +x /opt/apt/scripts/*.sh"
+      - name: Đăng nhập GHCR trên VPS
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+      - name: Deploy backend (production)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          IMAGE: ${{ needs.package.outputs.image }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "flock /tmp/apt-deploy-production.lock bash /opt/apt/scripts/deploy.sh production backend '$IMAGE'"
+      - name: Đăng xuất GHCR trên VPS
+        if: always() && steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker logout ghcr.io" || true
