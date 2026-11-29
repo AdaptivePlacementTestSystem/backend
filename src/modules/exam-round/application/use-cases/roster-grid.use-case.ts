@@ -33,7 +33,9 @@ export class RosterGridUseCase {
     if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
     const status = effectiveStatus(round, new Date());
     if (status === ExamRoundStatus.CLOSED) {
-      throw new ConflictException('Không thể nhập danh sách khi kỳ thi đã đóng');
+      throw new ConflictException(
+        'Không thể nhập danh sách khi kỳ thi đã đóng',
+      );
     }
   }
 
