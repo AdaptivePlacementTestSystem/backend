@@ -1,0 +1,185 @@
+# Stack Docker Compose dùng chung cho cả 2 môi trường (production & staging).
+# Cô lập hoàn toàn nhờ COMPOSE_PROJECT_NAME (apt-prod / apt-staging) và .env riêng ở /opt/apt/<env>/.
+# KHÔNG publish bất kỳ port nào ra host — mọi truy cập từ Internet đi qua Cloudflare Tunnel (cloudflared).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-placement_test_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    mem_limit: ${PG_MEM_LIMIT:-384m}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-placement_test_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "${REDIS_MAXMEMORY:-128mb}"
+      - --maxmemory-policy
+      - allkeys-lru
+    volumes:
+      - redisdata:/data
+    networks:
+      - internal
+    mem_limit: ${REDIS_MEM_LIMIT:-192m}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE is required}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      API_PREFIX: api/v1
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-placement_test_db}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_TTL_SECONDS: ${REDIS_TTL_SECONDS:-7200}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      EDUZ_API_KEY: ${EDUZ_API_KEY:?EDUZ_API_KEY is required}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Adaptive Placement Test <noreply@adaptiveplacementtest.id.vn>}
+      # CAT Engine params (SRS Muc 4.2-4.5)
+      CAT_THETA_INIT: ${CAT_THETA_INIT:--0.5}
+      CAT_PRIOR_MEAN: ${CAT_PRIOR_MEAN:-0.0}
+      CAT_PRIOR_VARIANCE: ${CAT_PRIOR_VARIANCE:-1.0}
+      CAT_QUADRATURE_POINTS: ${CAT_QUADRATURE_POINTS:-41}
+      CAT_MAX_ITEMS: ${CAT_MAX_ITEMS:-25}
+      CAT_SE_THRESHOLD: ${CAT_SE_THRESHOLD:-0.35}
+      CAT_OUTLIER_THETA_MIN: ${CAT_OUTLIER_THETA_MIN:--2.5}
+      CAT_OUTLIER_THETA_MAX: ${CAT_OUTLIER_THETA_MAX:-1.5}
+      CAT_OUTLIER_MIN_ITEMS: ${CAT_OUTLIER_MIN_ITEMS:-8}
+      CAT_ITEM_B_MIN: ${CAT_ITEM_B_MIN:--4.0}
+      CAT_ITEM_B_MAX: ${CAT_ITEM_B_MAX:-4.0}
+      CAT_TOP_N_ITEMS: ${CAT_TOP_N_ITEMS:-5}
+      # Rate-limit (DECISIONS_LOG #134)
+      RATE_LIMIT_LOGIN_LIMIT: ${RATE_LIMIT_LOGIN_LIMIT:-5}
+      RATE_LIMIT_LOGIN_TTL_SECONDS: ${RATE_LIMIT_LOGIN_TTL_SECONDS:-60}
+      RATE_LIMIT_FORGOT_LIMIT: ${RATE_LIMIT_FORGOT_LIMIT:-3}
+      RATE_LIMIT_FORGOT_TTL_SECONDS: ${RATE_LIMIT_FORGOT_TTL_SECONDS:-3600}
+      RATE_LIMIT_RESET_LIMIT: ${RATE_LIMIT_RESET_LIMIT:-20}
+      RATE_LIMIT_RESET_TTL_SECONDS: ${RATE_LIMIT_RESET_TTL_SECONDS:-60}
+      RATE_LIMIT_LOGIN_IP_FAILURE_LIMIT: ${RATE_LIMIT_LOGIN_IP_FAILURE_LIMIT:-100}
+      RATE_LIMIT_LOGIN_IP_FAILURE_TTL_SECONDS: ${RATE_LIMIT_LOGIN_IP_FAILURE_TTL_SECONDS:-600}
+      # Seed admin / dữ liệu mẫu (chỉ dùng khi chạy thủ công lần đầu)
+      ROOT_ADMIN_EMAIL: ${ROOT_ADMIN_EMAIL:-}
+      ROOT_ADMIN_FULL_NAME: ${ROOT_ADMIN_FULL_NAME:-Quản trị viên hệ thống}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_TEACHER_PASSWORD: ${SEED_TEACHER_PASSWORD:-}
+      SEED_STUDENT_PASSWORD: ${SEED_STUDENT_PASSWORD:-}
+    networks:
+      - internal
+    mem_limit: ${BE_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      API_BASE_URL: http://backend:3001/api/v1
+      IMPORT_MAX_FILE_BYTES: ${IMPORT_MAX_FILE_BYTES:-2097152}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Adaptive Placement Test}
+      NEXT_PUBLIC_PASSWORD_MIN_LENGTH: ${NEXT_PUBLIC_PASSWORD_MIN_LENGTH:-8}
+    networks:
+      - internal
+    mem_limit: ${FE_MEM_LIMIT:-384m}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - internal
+    mem_limit: ${CF_MEM_LIMIT:-96m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:

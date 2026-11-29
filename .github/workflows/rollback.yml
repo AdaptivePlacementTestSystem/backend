@@ -1,8 +1,16 @@
-# Rollback thủ công: deploy lại một image CŨ đã có trên GHCR
+# Rollback thủ công: deploy lại một image CŨ đã có trên GHCR cho staging hoặc production.
 name: rollback
 on:
   workflow_dispatch:
     inputs:
+      environment:
+        description: "Môi trường cần rollback"
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
       image:
         description: "Image đầy đủ cần quay về, ví dụ ghcr.io/adaptiveplacementtestsystem/backend:sha-abc1234"
         required: true
@@ -13,35 +21,39 @@ jobs:
   rollback:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: staging
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       packages: read
     steps:
       - name: Cấu hình SSH
         env:
-          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_staging
-          chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Đăng nhập GHCR trên server
+      - name: Đăng nhập GHCR trên VPS
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_staging "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
       - name: Deploy lại image cũ
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          ENV_NAME: ${{ inputs.environment }}
           IMAGE: ${{ inputs.image }}
         run: |
-          ssh -i ~/.ssh/id_staging "$TARGET" "flock /tmp/placement-deploy.lock bash ~/placement/deploy.sh backend '$IMAGE'"
-      - name: Đăng xuất GHCR trên server
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "flock /tmp/apt-deploy-${ENV_NAME}.lock bash /opt/apt/scripts/deploy.sh '${ENV_NAME}' backend '${IMAGE}'"
+      - name: Đăng xuất GHCR trên VPS
         if: always()
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
-        run: ssh -i ~/.ssh/id_staging "$TARGET" "docker logout ghcr.io" || true
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker logout ghcr.io" || true
