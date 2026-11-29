@@ -38,6 +38,32 @@ export class ParseQuestionSpreadsheetUseCase {
       'Explanation',
       'IRT',
     ]);
+    sheet.addRow([
+      'VOCABULARY',
+      'A2',
+      'daily_routine',
+      'She usually _____ to work by bus because the station is close to her house.',
+      'commutes',
+      'invents',
+      'repairs',
+      'borrows',
+      'A',
+      'Động từ "commute" có nghĩa là đi lại hằng ngày giữa nhà và nơi làm việc.',
+      -0.8,
+    ]);
+    sheet.addRow([
+      'GRAMMAR',
+      'B1',
+      'present_perfect',
+      'They _____ in this city since 2019.',
+      'live',
+      'have lived',
+      'lived',
+      'are living',
+      'B',
+      'Thì hiện tại hoàn thành ("have lived") dùng với mốc thời gian "since 2019" để diễn tả hành động kéo dài đến hiện tại.',
+      0.2,
+    ]);
     sheet.getRow(1).font = { bold: true };
     sheet.columns = [18, 12, 22, 48, 24, 24, 24, 24, 12, 48, 12].map(
       (width) => ({ width }),

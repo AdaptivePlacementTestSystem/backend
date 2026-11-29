@@ -14,6 +14,10 @@ import {
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { Roles } from '../../../shared/decorators/roles.decorator';
+import {
+  CurrentUser,
+  type JwtPayload,
+} from '../../../shared/decorators/current-user.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import type { Paged } from '../../auth/domain/repositories/account.types';
 import type { AccountView } from '../application/account-view';
@@ -94,10 +98,12 @@ export class UserAdminController {
   @ApiOkResponse({ type: AccountPageResponseDto })
   listTeachers(
     @Query() query: ListAccountsQueryDto,
+    @CurrentUser() actor?: JwtPayload,
   ): Promise<Paged<AccountView>> {
     return this.listAccounts.execute({
       kind: 'TEACHER',
       q: query.q,
+      excludeUserId: actor?.sub,
       page: query.page,
       pageSize: query.pageSize,
     });

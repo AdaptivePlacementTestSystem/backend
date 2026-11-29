@@ -12,6 +12,7 @@ export const MAX_PAGE_SIZE = 100;
 export interface ListAccountsInput {
   kind: AccountKind;
   q?: string;
+  excludeUserId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -33,6 +34,7 @@ export class ListAccountsUseCase {
     const result = await this.userRepository.findAccounts({
       kind: input.kind,
       q: input.q,
+      ...(input.excludeUserId ? { excludeUserId: input.excludeUserId } : {}),
       page,
       pageSize,
     });

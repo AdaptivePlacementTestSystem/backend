@@ -32,11 +32,8 @@ export class RosterGridUseCase {
     });
     if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
     const status = effectiveStatus(round, new Date());
-    if (
-      status !== ExamRoundStatus.DRAFT &&
-      status !== ExamRoundStatus.SCHEDULED
-    ) {
-      throw new ConflictException('Chỉ nhập danh sách khi kỳ chưa mở');
+    if (status === ExamRoundStatus.CLOSED) {
+      throw new ConflictException('Không thể nhập danh sách khi kỳ thi đã đóng');
     }
   }
 
@@ -238,11 +235,10 @@ export class RosterGridUseCase {
           return existingOperation.addedCount;
         }
         const status = effectiveStatus(round, new Date());
-        if (
-          status !== ExamRoundStatus.DRAFT &&
-          status !== ExamRoundStatus.SCHEDULED
-        )
-          throw new ConflictException('Chỉ lưu danh sách khi kỳ chưa mở');
+        if (status === ExamRoundStatus.CLOSED)
+          throw new ConflictException(
+            'Không thể lưu danh sách khi kỳ thi đã đóng',
+          );
         const ids = snapshot.rows.map((row) => row.studentId);
         const students = await tx.user.count({
           where: { id: { in: ids }, role: UserRole.STUDENT },

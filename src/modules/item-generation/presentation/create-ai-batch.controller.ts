@@ -23,8 +23,10 @@ export class CreateAiBatchController {
     @Body()
     body: {
       name?: string;
-      skill: Skill;
-      cefrTarget: CEFRLevel;
+      skill?: Skill;
+      skills?: Skill[];
+      cefrTarget?: CEFRLevel;
+      cefrTargets?: CEFRLevel[];
       topicTag?: string;
       count: number;
       operationId: string;
