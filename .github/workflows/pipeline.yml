@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop]
+    branches: [develop, main]
   workflow_dispatch:
 concurrency:
   group: pipeline-${{ github.ref }}
@@ -44,7 +44,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx prisma generate
-      # - run: npx prisma migrate deploy # BẬT sau khi có migration
+      - run: npx prisma migrate deploy
       - run: npm run lint
       - run: npm run dup
       - run: npm run typecheck
@@ -106,7 +106,7 @@ jobs:
   package:
     name: package
     needs: [build-test, security]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: { contents: read, packages: write }
@@ -118,8 +118,10 @@ jobs:
         id: meta
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          BRANCH_TAG="${GITHUB_REF_NAME}"
           echo "image=${IMAGE}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "repo=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "branch_tag=${BRANCH_TAG}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -132,52 +134,129 @@ jobs:
           push: true
           tags: |
             ${{ steps.meta.outputs.image }}
-            ${{ steps.meta.outputs.repo }}:develop
+            ${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.branch_tag }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy:
+  deploy-staging:
     name: deploy-staging
     needs: package
+    # Staging chỉ bật khi cần kiểm thử (bấm Run workflow trên nhánh develop) để tiết kiệm RAM cho production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: staging
     permissions: { contents: read, packages: read }
     steps:
-      - name: Kiểm tra secret staging
+      - uses: actions/checkout@v4
+      - name: Kiểm tra secret VPS
         id: guard
         env:
-          READY: ${{ secrets.STAGING_SSH_KEY != '' && secrets.STAGING_KNOWN_HOSTS != '' && secrets.STAGING_HOST != '' && secrets.STAGING_USER != '' }}
+          READY: ${{ secrets.VPS_SSH_KEY != '' && secrets.VPS_KNOWN_HOSTS != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' }}
         run: |
           echo "ready=${READY}" >> "$GITHUB_OUTPUT"
-          [ "$READY" = "true" ] || echo "::warning::Thiếu secret staging nên bỏ qua deploy."
+          [ "$READY" = "true" ] || echo "::warning::Thiếu secret VPS (VPS_SSH_KEY, VPS_KNOWN_HOSTS, VPS_HOST, VPS_USER) trong Environment staging nên bỏ qua deploy."
       - name: Cấu hình SSH
         if: steps.guard.outputs.ready == 'true'
         env:
-          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_staging
-          chmod 600 ~/.ssh/id_staging
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Đăng nhập GHCR trên server
+      - name: Đồng bộ cấu hình deploy lên VPS (staging)
         if: steps.guard.outputs.ready == 'true'
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "mkdir -p /opt/apt/staging /opt/apt/scripts /opt/apt/backups/staging"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/docker-compose.yml "$TARGET:/opt/apt/staging/docker-compose.yml"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/deploy.sh deploy/backup-postgres.sh deploy/staging-ctl.sh "$TARGET:/opt/apt/scripts/"
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "sed -i 's/\r$//' /opt/apt/scripts/*.sh && chmod +x /opt/apt/scripts/*.sh"
+      - name: Đăng nhập GHCR trên VPS
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
-          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/id_staging "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
-      - name: Deploy
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+      - name: Deploy backend (staging)
         if: steps.guard.outputs.ready == 'true'
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
           IMAGE: ${{ needs.package.outputs.image }}
         run: |
-          ssh -i ~/.ssh/id_staging "$TARGET" "flock /tmp/placement-deploy.lock bash ~/placement/deploy.sh backend '$IMAGE'"
-      - name: Đăng xuất GHCR trên server
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "flock /tmp/apt-deploy-staging.lock bash /opt/apt/scripts/deploy.sh staging backend '$IMAGE'"
+      - name: Đăng xuất GHCR trên VPS
         if: always() && steps.guard.outputs.ready == 'true'
         env:
-          TARGET: ${{ secrets.STAGING_USER }}@${{ secrets.STAGING_HOST }}
-        run: ssh -i ~/.ssh/id_staging "$TARGET" "docker logout ghcr.io" || true
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker logout ghcr.io" || true
+
+  deploy-production:
+    name: deploy-production
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions: { contents: read, packages: read }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra secret VPS
+        id: guard
+        env:
+          READY: ${{ secrets.VPS_SSH_KEY != '' && secrets.VPS_KNOWN_HOSTS != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' }}
+        run: |
+          echo "ready=${READY}" >> "$GITHUB_OUTPUT"
+          [ "$READY" = "true" ] || echo "::warning::Thiếu secret VPS (VPS_SSH_KEY, VPS_KNOWN_HOSTS, VPS_HOST, VPS_USER) trong Environment production nên bỏ qua deploy."
+      - name: Cấu hình SSH
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Đồng bộ cấu hình deploy lên VPS (production)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "mkdir -p /opt/apt/production /opt/apt/scripts /opt/apt/backups/production"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/docker-compose.yml "$TARGET:/opt/apt/production/docker-compose.yml"
+          scp -P "$SSH_PORT" -i ~/.ssh/id_vps deploy/deploy.sh deploy/backup-postgres.sh deploy/staging-ctl.sh "$TARGET:/opt/apt/scripts/"
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "sed -i 's/\r$//' /opt/apt/scripts/*.sh && chmod +x /opt/apt/scripts/*.sh"
+      - name: Đăng nhập GHCR trên VPS
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker login ghcr.io -u '$ACTOR' --password-stdin"
+      - name: Deploy backend (production)
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+          IMAGE: ${{ needs.package.outputs.image }}
+        run: |
+          ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "flock /tmp/apt-deploy-production.lock bash /opt/apt/scripts/deploy.sh production backend '$IMAGE'"
+      - name: Đăng xuất GHCR trên VPS
+        if: always() && steps.guard.outputs.ready == 'true'
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          SSH_PORT: ${{ secrets.VPS_SSH_PORT || '22' }}
+        run: ssh -p "$SSH_PORT" -i ~/.ssh/id_vps "$TARGET" "docker logout ghcr.io" || true
