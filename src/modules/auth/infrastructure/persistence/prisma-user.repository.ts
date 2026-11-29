@@ -163,6 +163,7 @@ export class PrismaUserRepository implements IUserRepository {
     const codeField = query.kind === 'STUDENT' ? 'studentCode' : 'teacherCode';
     const where: any = {
       role: this.rolesOf(query.kind),
+      ...(query.excludeUserId ? { id: { not: query.excludeUserId } } : {}),
       ...(q
         ? {
             OR: [

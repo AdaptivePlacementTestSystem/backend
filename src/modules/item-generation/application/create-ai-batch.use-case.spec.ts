@@ -35,9 +35,56 @@ describe('queue AI generation', () => {
   }
   it('requires provider configuration before creating a job', async () => {
     vi.stubEnv('LITELLM_BASE_URL', '');
+    vi.stubEnv('LITELLM_MODEL', '');
+    vi.stubEnv('LITELLM_API_KEY', '');
+    vi.stubEnv('GEMINI_API_KEY', '');
     const { db, service } = setup();
     await expect(service.execute('admin', input)).rejects.toThrow();
     expect(db.$transaction).not.toHaveBeenCalled();
+  });
+  it('falls back to Gemini OpenAI-compatible gateway when only GEMINI_API_KEY is configured (BUG-09)', async () => {
+    vi.stubEnv('LITELLM_BASE_URL', '');
+    vi.stubEnv('LITELLM_MODEL', '');
+    vi.stubEnv('LITELLM_API_KEY', '');
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key');
+    vi.stubEnv('GEMINI_MODEL', 'gemini-2.0-flash');
+    const { service } = setup();
+    await expect(service.execute('admin', input)).resolves.toEqual({
+      batchId: 'batch',
+      status: 'GENERATING',
+    });
+  });
+  it('supports multi-select skills and CEFR targets without schema migration (BUG-08)', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key');
+    vi.stubEnv('GEMINI_MODEL', 'gemini-2.0-flash');
+    const specStore = { save: vi.fn().mockResolvedValue(undefined) };
+    const { tx, db } = setup();
+    const service = new CreateAiBatchUseCase(
+      db as never,
+      new ConfigService({ AI_GENERATION_MAX_ITEMS: 20 }),
+      specStore as never,
+    );
+    await expect(
+      service.execute('admin', {
+        skills: ['GRAMMAR', 'VOCABULARY'],
+        cefrTargets: ['A2', 'B1'],
+        count: 6,
+        operationId: randomUUID(),
+      }),
+    ).resolves.toEqual({ batchId: 'batch', status: 'GENERATING' });
+    expect(tx.itemBatch.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          skill: null,
+          cefrTarget: null,
+          requestedCount: 6,
+        }),
+      }),
+    );
+    expect(specStore.save).toHaveBeenCalledWith('batch', {
+      skills: ['GRAMMAR', 'VOCABULARY'],
+      cefrTargets: ['A2', 'B1'],
+    });
   });
   it('creates batch and job atomically', async () => {
     vi.stubEnv('LITELLM_BASE_URL', 'https://gateway.example');
