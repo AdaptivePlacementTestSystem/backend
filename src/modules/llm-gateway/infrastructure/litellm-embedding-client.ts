@@ -1,5 +1,6 @@
 import { EmbeddingClient } from '../domain/embedding-client';
 import {
+  GEMINI_OPENAI_BASE_URL,
   openAiCompatibleUrl,
   resolveGatewayKey,
 } from './openai-compatible-url';
@@ -62,12 +63,19 @@ export class LiteLlmEmbeddingClient implements EmbeddingClient {
   }
 }
 
-/** Trả về null khi chưa đặt LITELLM_EMBED_MODEL (T3 tắt mặc định). */
+/**
+ * Trả về null khi chưa đặt mô hình embedding (T3 tắt mặc định).
+ * Hỗ trợ cả LITELLM_EMBED_MODEL và LITELLM_EMBEDDING_MODEL (đồng bộ docker-compose),
+ * đồng thời fallback sang Gemini OpenAI-compatible URL khi chỉ cấu hình GEMINI_API_KEY.
+ */
 export function createEmbeddingClientFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): EmbeddingClient | null {
-  const model = env.LITELLM_EMBED_MODEL?.trim();
-  const baseUrl = env.LITELLM_BASE_URL?.trim();
+  const model =
+    env.LITELLM_EMBED_MODEL?.trim() || env.LITELLM_EMBEDDING_MODEL?.trim();
+  const baseUrl =
+    env.LITELLM_BASE_URL?.trim() ||
+    (env.GEMINI_API_KEY?.trim() ? GEMINI_OPENAI_BASE_URL : undefined);
   const apiKey = resolveGatewayKey(baseUrl, env);
   if (!model || !baseUrl || !apiKey) return null;
   return new LiteLlmEmbeddingClient({ baseUrl, apiKey, model });
