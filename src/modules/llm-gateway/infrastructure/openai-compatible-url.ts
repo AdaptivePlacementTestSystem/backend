@@ -63,7 +63,7 @@ export function resolveGatewayConfig(env: {
     (hasGeminiKey ? GEMINI_OPENAI_BASE_URL : undefined);
   const model =
     env.LITELLM_MODEL?.trim() ||
-    (hasGeminiKey ? env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash' : undefined);
+    (hasGeminiKey ? env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash' : undefined);
   const apiKey = resolveGatewayKey(baseUrl, env);
   return { baseUrl, model, apiKey };
 }

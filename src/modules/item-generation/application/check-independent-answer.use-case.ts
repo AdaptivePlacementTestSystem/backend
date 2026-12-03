@@ -1,7 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 import { LiteLlmClient } from '../../llm-gateway/infrastructure/litellm-client';
-import { resolveGatewayKey } from '../../llm-gateway/infrastructure/openai-compatible-url';
+import { resolveGatewayConfig } from '../../llm-gateway/infrastructure/openai-compatible-url';
 import { contentFingerprint } from '../domain/content-fingerprint';
 import { Prisma } from '@prisma/client';
 import { assertJobLease, type JobLease } from '../infrastructure/job-lease';
@@ -30,9 +30,7 @@ export class CheckIndependentAnswerUseCase {
   ) {
     if (lease && lease.batchId !== batchId)
       throw new Error('JOB_BATCH_MISMATCH');
-    const baseUrl = process.env.LITELLM_BASE_URL?.trim();
-    const apiKey = resolveGatewayKey(baseUrl);
-    const model = process.env.LITELLM_MODEL?.trim();
+    const { baseUrl, apiKey, model } = resolveGatewayConfig(process.env);
     if (!baseUrl || !apiKey || !model)
       throw new ServiceUnavailableException(
         'Chưa cấu hình dịch vụ AI kiểm tra đáp án; hãy thử lại sau',

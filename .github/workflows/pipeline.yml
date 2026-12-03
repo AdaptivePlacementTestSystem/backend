@@ -18,15 +18,19 @@ jobs:
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       # Biến tối thiểu để test/e2e chạy; giá trị giả, không phải secret thật
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apt_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apt_admin_test
+      ADMIN_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apt_admin_test
+      Q1Q8_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/apt_admin_test
+      ADMIN_TEST_REDIS_PORT: "6379"
+      ADMIN_TEST_JWT_SECRET: ci-only-secret-khong-dung-that-32-chars-min
       REDIS_HOST: localhost
       REDIS_PORT: "6379"
-      JWT_SECRET: ci-only-secret-khong-dung-that
+      JWT_SECRET: ci-only-secret-khong-dung-that-32-chars-min
       NODE_ENV: test
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: apt_test }
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: apt_admin_test }
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s
@@ -50,6 +54,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm run test:cov
+      - run: npm run test:e2e
       - run: npm run build
       - name: Verify committed OpenAPI contract
         run: |

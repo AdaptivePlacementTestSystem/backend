@@ -88,7 +88,7 @@ export const validationSchema = Joi.object({
   // Gemini
   GEMINI_API_KEY: Joi.string().optional(),
   AI_GENERATION_MAX_ITEMS: Joi.number().integer().min(1).max(50).default(20),
-  GEMINI_MODEL: Joi.string().default('gemini-1.5-flash'),
+  GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),

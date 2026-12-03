@@ -27,7 +27,7 @@ export class FinalCheckBatchUseCase {
   async execute(batchId: string) {
     const current = await this.prisma.itemBatch.findUnique({
       where: { id: batchId },
-      select: { status: true },
+      select: { status: true, aiCallLimit: true },
     });
     if (!current) throw new NotFoundException('Không tìm thấy lô');
     if (
@@ -60,7 +60,7 @@ export class FinalCheckBatchUseCase {
       if (error instanceof Error && error.message === 'AI_BUDGET_EXCEEDED')
         throw new ConflictException({
           code: 'BATCH_BUDGET_EXCEEDED',
-          message: 'Lô đã hết 250 lượt gọi AI.',
+          message: `Lô đã hết ${current.aiCallLimit ?? 250} lượt gọi AI.`,
         });
       throw new ServiceUnavailableException(
         'Chưa hoàn tất T3/G5; kiểm tra dịch vụ AI và thử lại',
