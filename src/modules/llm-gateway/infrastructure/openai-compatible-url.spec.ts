@@ -56,7 +56,7 @@ describe('OpenAI compatible endpoint URLs', () => {
       }),
     ).toEqual({
       baseUrl: GROQ_OPENAI_BASE_URL,
-      model: 'qwen/qwen3.8-27b',
+      model: 'openai/gpt-oss-20b',
       apiKey: 'gsk_test',
     });
     expect(openAiCompatibleUrl(GROQ_OPENAI_BASE_URL, 'chat/completions')).toBe(

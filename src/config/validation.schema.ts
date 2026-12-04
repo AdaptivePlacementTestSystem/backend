@@ -91,10 +91,11 @@ export const validationSchema = Joi.object({
   AI_GENERATION_CHUNK_SIZE: Joi.number().integer().min(1).max(20).default(10),
   AI_GENERATION_DELAY_MS: Joi.number().integer().min(0).max(60000).default(0),
   AI_CHECK_BATCH_SIZE: Joi.number().integer().min(1).max(10).default(5),
+  AI_CHECK_DELAY_MS: Joi.number().integer().min(0).max(60000).default(0),
   AI_ERROR_LOG_FILE: Joi.string().allow('').optional(),
   GEMINI_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
   GROQ_API_KEY: Joi.string().allow('').optional(),
-  GROQ_MODEL: Joi.string().default('qwen/qwen3.8-27b'),
+  GROQ_MODEL: Joi.string().default('openai/gpt-oss-20b'),
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),

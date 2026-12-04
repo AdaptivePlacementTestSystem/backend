@@ -91,6 +91,11 @@ export class CheckIndependentAnswerUseCase {
       throw new ServiceUnavailableException(
         'Cấu hình AI_CHECK_BATCH_SIZE không hợp lệ',
       );
+    const delayMs = Number(process.env.AI_CHECK_DELAY_MS ?? 0);
+    if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 60000)
+      throw new ServiceUnavailableException(
+        'Cấu hình AI_CHECK_DELAY_MS không hợp lệ',
+      );
     const client = new LiteLlmClient({
       baseUrl,
       apiKey,
@@ -112,6 +117,10 @@ export class CheckIndependentAnswerUseCase {
         correctAnswer: true,
         contentHash: true,
         explanation: { select: { content: true } },
+        checkResults: {
+          where: { checkpoint },
+          select: { contentHash: true, reasonCodes: true },
+        },
       },
     });
     const prepared: PreparedCheckItem[] = [];
@@ -152,6 +161,12 @@ export class CheckIndependentAnswerUseCase {
             'Câu hỏi đã thay đổi, vui lòng kiểm tra lại',
           );
       }
+      const alreadyChecked = (item.checkResults ?? []).some(
+        (res) =>
+          res.contentHash === fingerprint &&
+          res.reasonCodes.includes('INDEPENDENT_ANSWER_CHECKED'),
+      );
+      if (alreadyChecked) continue;
       prepared.push({
         id: item.id,
         content: item.content,
@@ -163,11 +178,15 @@ export class CheckIndependentAnswerUseCase {
     }
 
     let flagged = 0;
+    let callsSent = 0;
     for (let offset = 0; offset < prepared.length; offset += batchSize) {
       const chunk = prepared.slice(offset, offset + batchSize);
       const chunkIds = chunk.map((entry) => entry.id);
 
+      if (callsSent > 0 && delayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
       await reserveAiCall(this.prisma, batchId, lease);
+      callsSent++;
       const result = await client.generate(
         `Choose the best answer independently for each English question. Return a JSON array only with one object per question: [{"id":"<question id>","answer":"A|B|C|D"}]. Questions: ${JSON.stringify(chunk.map(({ id, content, options }) => ({ id, content, options })))}`,
       );
@@ -182,7 +201,10 @@ export class CheckIndependentAnswerUseCase {
             : undefined,
       );
 
+      if (delayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
       await reserveAiCall(this.prisma, batchId, lease);
+      callsSent++;
       const explanationResult = await client.generate(
         `For each item, does the explanation support the independently selected answer? Return a JSON array only with one object per item: [{"id":"<item id>","explanationSupportsAnswer":true|false}]. Data: ${JSON.stringify(chunk.map((entry) => ({ id: entry.id, content: entry.content, options: entry.options, selectedAnswer: answerMap.get(entry.id), explanation: entry.explanation })))}`,
       );

@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { CEFRLevel, Prisma, Skill } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 import { LiteLlmClient } from '../../llm-gateway/infrastructure/litellm-client';
@@ -72,8 +77,28 @@ export function distributeQuota(
   }));
 }
 
+function normalizeCandidateLabels(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const record = raw as Record<string, unknown>;
+  const skill =
+    typeof record.skill === 'string'
+      ? record.skill.trim().toUpperCase()
+      : record.skill;
+  const cefrTarget =
+    typeof record.cefrTarget === 'string'
+      ? record.cefrTarget
+          .trim()
+          .toUpperCase()
+          .replace(/[\s-]+/g, '_')
+          .replace(/\+$/, '_PLUS')
+      : record.cefrTarget;
+  return { ...record, skill, cefrTarget };
+}
+
 @Injectable()
 export class ProcessAiBatchUseCase {
+  private readonly logger = new Logger(ProcessAiBatchUseCase.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly specStore?: AiBatchSpecStore,
@@ -188,14 +213,23 @@ export class ProcessAiBatchUseCase {
           parsed.length > batchQuota * 2
         )
           throw new Error('AI_OUTPUT_INVALID');
+        const normalizedParsed = parsed.map(normalizeCandidateLabels);
         const validation = checkGeneratedBatch(
-          parsed,
+          normalizedParsed,
           slice.skill,
           slice.cefrTarget,
         );
-        const accepted = parsed
+        const accepted = normalizedParsed
           .filter((_, index) => validation[index]?.errors.length === 0)
           .slice(0, batchQuota) as Candidate[];
+        const rejectedReasons = validation
+          .filter((v) => v.errors.length > 0)
+          .flatMap((v) => v.errors);
+        if (accepted.length < batchQuota) {
+          this.logger.warn(
+            `Lô ${batchId} (${slice.skill}/${slice.cefrTarget}): đạt ${accepted.length}/${batchQuota} câu hợp lệ (loại: ${rejectedReasons.join(', ') || 'AI trả thiếu'})`,
+          );
+        }
         for (const candidate of accepted) {
           prepared.push({
             candidate,

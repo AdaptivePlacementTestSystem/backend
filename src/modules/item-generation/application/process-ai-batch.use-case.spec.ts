@@ -83,6 +83,7 @@ describe('ProcessAiBatchUseCase — F-10 AI Question Tagging (topicTag)', () => 
     process.env.LITELLM_API_KEY = 'test-key';
     process.env.LITELLM_MODEL = 'test-model';
     process.env.AI_REFERENCE_EXAMPLES = '3';
+    process.env.AI_GENERATION_DELAY_MS = '0';
   });
 
   afterEach(() => {
