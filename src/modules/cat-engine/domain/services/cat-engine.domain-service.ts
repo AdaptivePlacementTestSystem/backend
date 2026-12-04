@@ -19,6 +19,11 @@ export interface ICATEngineDomainService {
     standardError: number;
     currentTheta: number;
     expiresAt: Date;
-    recentThetaDelta?: number[];
+    /**
+     * Lịch sử SE theo thứ tự thời gian [SE_0, ..., SE_k] (SE_k = standardError hiện tại).
+     * Dùng cho điều kiện hội tụ ΔSE < 0.01 trong 3 câu liên tiếp của Outlier Early Stop
+     * (SRS Mục 4.5, DC-46).
+     */
+    seHistory?: number[];
   }): StoppingCriterionResult;
 }
