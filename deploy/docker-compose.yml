@@ -85,7 +85,9 @@ services:
       AI_CHECK_MODEL: ${AI_CHECK_MODEL:-}
       AI_GENERATION_MAX_ITEMS: ${AI_GENERATION_MAX_ITEMS:-50}
       AI_GENERATION_CHUNK_SIZE: ${AI_GENERATION_CHUNK_SIZE:-10}
+      AI_GENERATION_DELAY_MS: ${AI_GENERATION_DELAY_MS:-4500}
       AI_CHECK_BATCH_SIZE: ${AI_CHECK_BATCH_SIZE:-5}
+      AI_ERROR_LOG_FILE: ${AI_ERROR_LOG_FILE:-/app/logs/ai-errors.jsonl}
       AI_REFERENCE_EXAMPLES: ${AI_REFERENCE_EXAMPLES:-5}
       LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
       LITELLM_MODEL: ${LITELLM_MODEL:-}
@@ -131,6 +133,8 @@ services:
       SEED_STUDENT_PASSWORD: ${SEED_STUDENT_PASSWORD:-}
     networks:
       - internal
+    volumes:
+      - ailogs:/app/logs
     mem_limit: ${BE_MEM_LIMIT:-512m}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -200,3 +204,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  ailogs:

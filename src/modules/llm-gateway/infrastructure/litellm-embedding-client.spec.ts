@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { createEmbeddingClientFromEnv } from './litellm-embedding-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  LiteLlmEmbeddingClient,
+  createEmbeddingClientFromEnv,
+} from './litellm-embedding-client';
+import { extractProviderErrorSnippet } from './ai-error-logger';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('createEmbeddingClientFromEnv', () => {
   it('trả về null khi chưa cấu hình mô hình embedding', () => {
@@ -33,5 +41,40 @@ describe('createEmbeddingClientFromEnv', () => {
       LITELLM_EMBEDDING_MODEL: 'gemini-embedding-001',
     });
     expect(client?.model).toBe('gemini-embedding-001');
+  });
+
+  it('chấp nhận phản hồi Gemini embedding bỏ qua trường index=0 (proto3 JSON)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            object: 'list',
+            data: [
+              { object: 'embedding', embedding: [0.1, 0.2] },
+              { object: 'embedding', index: 1, embedding: [0.3, 0.4] },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const client = new LiteLlmEmbeddingClient({
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      apiKey: 'gem-key',
+      model: 'gemini-embedding-001',
+    });
+    await expect(client.embed(['first', 'second'])).resolves.toEqual([
+      [0.1, 0.2],
+      [0.3, 0.4],
+    ]);
+  });
+
+  it('trích gọn thông báo lỗi từ JSON của Google/Groq', () => {
+    expect(
+      extractProviderErrorSnippet(
+        '[{"error":{"code":404,"status":"NOT_FOUND","message":"model not found"}}]',
+      ),
+    ).toBe('NOT_FOUND | 404 | model not found');
   });
 });
