@@ -120,6 +120,9 @@ export class ProcessAiBatchUseCase {
     const chunkSize = Number(process.env.AI_GENERATION_CHUNK_SIZE ?? 10);
     if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 20)
       throw new Error('AI_NOT_CONFIGURED');
+    const delayMs = Number(process.env.AI_GENERATION_DELAY_MS ?? 0);
+    if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 60000)
+      throw new Error('AI_NOT_CONFIGURED');
 
     const client = new LiteLlmClient({
       baseUrl: gateway.baseUrl,
@@ -133,6 +136,7 @@ export class ProcessAiBatchUseCase {
 
     const plan = distributeQuota(batch.requestedCount, skills, cefrTargets);
     const prepared: PreparedItem[] = [];
+    let callsSent = 0;
 
     for (const slice of plan) {
       const samples = await this.prisma.item.findMany({
@@ -166,7 +170,11 @@ export class ProcessAiBatchUseCase {
         const batchQuota = Math.min(remaining, chunkSize);
         const prompt = `Generate ${batchQuota} original English multiple-choice questions for ${slice.skill}, CEFR ${slice.cefrTarget}, ${topicInstruction}. Use the following examples only as guidance; do not copy them. Each question must have exactly four distinct options A-D, exactly one correct answer and a clear explanation. Return only a JSON array of objects with content, options, correctAnswer, explanation, skill, cefrTarget, topicTag, and numeric irtB between -4 and 4. Examples: ${JSON.stringify(examples)}`;
 
+        if (callsSent > 0 && delayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
         await reserveAiCall(this.prisma, batchId, lease);
+        callsSent++;
         const response = await client.generate(prompt);
         let parsed: unknown;
         try {

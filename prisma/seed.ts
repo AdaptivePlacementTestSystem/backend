@@ -145,26 +145,32 @@ async function main() {
     topicTag: string;
   }> = [];
 
-  // 15 Vocabulary items
+  // 18 Vocabulary items (mỗi cấp CEFR từ PRE_A1 đến C1_PLUS có ít nhất 3 câu FINAL_APPROVED)
   const vocabDifficulties = [
-    { b: -2.1, cefr: CEFRLevel.PRE_A1, word: 'book' },
-    { b: -1.8, cefr: CEFRLevel.A1, word: 'apple' },
-    { b: -1.4, cefr: CEFRLevel.A1, word: 'school' },
-    { b: -0.9, cefr: CEFRLevel.A2, word: 'comfortable' },
-    { b: -0.6, cefr: CEFRLevel.A2, word: 'appointment' },
-    { b: -0.45, cefr: CEFRLevel.A2, word: 'opportunity' }, // V-102 trong tài liệu mẫu
-    { b: -0.2, cefr: CEFRLevel.A2, word: 'environment' },
-    { b: 0.05, cefr: CEFRLevel.B1, word: 'sustainable' },
-    { b: 0.1, cefr: CEFRLevel.B1, word: 'perspective' },
-    { b: 0.28, cefr: CEFRLevel.B1, word: 'comprehensive' }, // V-201
-    { b: 0.5, cefr: CEFRLevel.B1, word: 'phenomenon' },
-    { b: 0.9, cefr: CEFRLevel.B2, word: 'inevitable' },
-    { b: 1.2, cefr: CEFRLevel.B2, word: 'meticulous' },
-    { b: 1.6, cefr: CEFRLevel.C1_PLUS, word: 'ubiquitous' },
-    { b: 2.1, cefr: CEFRLevel.C1_PLUS, word: 'ephemeral' },
+    { b: -2.4, cefr: CEFRLevel.PRE_A1, word: 'book', approved: true },
+    { b: -2.2, cefr: CEFRLevel.PRE_A1, word: 'water', approved: true },
+    { b: -2.0, cefr: CEFRLevel.PRE_A1, word: 'house', approved: true },
+    { b: -1.8, cefr: CEFRLevel.A1, word: 'apple', approved: true },
+    { b: -1.6, cefr: CEFRLevel.A1, word: 'friend', approved: true },
+    { b: -1.4, cefr: CEFRLevel.A1, word: 'school', approved: true },
+    { b: -0.9, cefr: CEFRLevel.A2, word: 'comfortable', approved: true },
+    { b: -0.6, cefr: CEFRLevel.A2, word: 'appointment', approved: true },
+    { b: -0.45, cefr: CEFRLevel.A2, word: 'opportunity', approved: true },
+    { b: -0.2, cefr: CEFRLevel.A2, word: 'environment', approved: true },
+    { b: 0.05, cefr: CEFRLevel.B1, word: 'sustainable', approved: true },
+    { b: 0.1, cefr: CEFRLevel.B1, word: 'perspective', approved: true },
+    { b: 0.28, cefr: CEFRLevel.B1, word: 'comprehensive', approved: true },
+    { b: 0.5, cefr: CEFRLevel.B1, word: 'phenomenon', approved: true },
+    { b: 0.9, cefr: CEFRLevel.B2, word: 'inevitable', approved: true },
+    { b: 1.1, cefr: CEFRLevel.B2, word: 'pragmatic', approved: true },
+    { b: 1.2, cefr: CEFRLevel.B2, word: 'meticulous', approved: true },
+    { b: 1.6, cefr: CEFRLevel.C1_PLUS, word: 'ubiquitous', approved: true },
+    { b: 1.85, cefr: CEFRLevel.C1_PLUS, word: 'equivocal', approved: true },
+    { b: 2.1, cefr: CEFRLevel.C1_PLUS, word: 'ephemeral', approved: true },
+    { b: 2.25, cefr: CEFRLevel.C1_PLUS, word: 'obfuscate', approved: false },
   ];
 
-  vocabDifficulties.forEach((v, index) => {
+  vocabDifficulties.forEach((v) => {
     itemsData.push({
       content: `What is the closest meaning of the word '${v.word}' in this context?`,
       options: {
@@ -177,31 +183,36 @@ async function main() {
       skill: Skill.VOCABULARY,
       cefrTarget: v.cefr,
       irtB: v.b,
-      status: index < 12 ? ItemStatus.FINAL_APPROVED : ItemStatus.DRAFT,
+      status: v.approved ? ItemStatus.FINAL_APPROVED : ItemStatus.DRAFT,
       topicTag: 'academic_vocabulary',
     });
   });
 
-  // 15 Grammar items
+  // 21 Grammar items (mỗi cấp CEFR từ PRE_A1 đến C1_PLUS có ít nhất 3 câu FINAL_APPROVED)
   const grammarDifficulties = [
-    { b: -2.0, cefr: CEFRLevel.PRE_A1, topic: 'to_be_present' },
-    { b: -1.7, cefr: CEFRLevel.A1, topic: 'present_simple' },
-    { b: -1.3, cefr: CEFRLevel.A1, topic: 'past_simple' },
-    { b: -0.8, cefr: CEFRLevel.A2, topic: 'comparative' },
-    { b: -0.5, cefr: CEFRLevel.A2, topic: 'present_perfect' },
-    { b: -0.2, cefr: CEFRLevel.A2, topic: 'modal_verbs' }, // G-045
-    { b: -0.05, cefr: CEFRLevel.B1, topic: 'passive_voice' }, // G-112
-    { b: 0.15, cefr: CEFRLevel.B1, topic: 'first_conditional' },
-    { b: 0.26, cefr: CEFRLevel.B1, topic: 'second_conditional' }, // G-198
-    { b: 0.45, cefr: CEFRLevel.B1, topic: 'relative_clauses' },
-    { b: 0.85, cefr: CEFRLevel.B2, topic: 'inversion' },
-    { b: 1.15, cefr: CEFRLevel.B2, topic: 'mixed_conditionals' },
-    { b: 1.55, cefr: CEFRLevel.C1_PLUS, topic: 'subjunctive_mood' },
-    { b: 1.9, cefr: CEFRLevel.C1_PLUS, topic: 'cleft_sentences' },
-    { b: 2.2, cefr: CEFRLevel.C1_PLUS, topic: 'participle_clauses' },
+    { b: -2.4, cefr: CEFRLevel.PRE_A1, topic: 'to_be_present', approved: true },
+    { b: -2.2, cefr: CEFRLevel.PRE_A1, topic: 'subject_pronouns', approved: true },
+    { b: -2.0, cefr: CEFRLevel.PRE_A1, topic: 'basic_articles', approved: true },
+    { b: -1.7, cefr: CEFRLevel.A1, topic: 'present_simple', approved: true },
+    { b: -1.5, cefr: CEFRLevel.A1, topic: 'plural_nouns', approved: true },
+    { b: -1.3, cefr: CEFRLevel.A1, topic: 'past_simple', approved: true },
+    { b: -0.8, cefr: CEFRLevel.A2, topic: 'comparative', approved: true },
+    { b: -0.5, cefr: CEFRLevel.A2, topic: 'present_perfect', approved: true },
+    { b: -0.2, cefr: CEFRLevel.A2, topic: 'modal_verbs', approved: true },
+    { b: -0.05, cefr: CEFRLevel.B1, topic: 'passive_voice', approved: true },
+    { b: 0.15, cefr: CEFRLevel.B1, topic: 'first_conditional', approved: true },
+    { b: 0.26, cefr: CEFRLevel.B1, topic: 'second_conditional', approved: true },
+    { b: 0.45, cefr: CEFRLevel.B1, topic: 'relative_clauses', approved: true },
+    { b: 0.85, cefr: CEFRLevel.B2, topic: 'inversion', approved: true },
+    { b: 1.0, cefr: CEFRLevel.B2, topic: 'reported_speech', approved: true },
+    { b: 1.15, cefr: CEFRLevel.B2, topic: 'mixed_conditionals', approved: true },
+    { b: 1.55, cefr: CEFRLevel.C1_PLUS, topic: 'subjunctive_mood', approved: true },
+    { b: 1.9, cefr: CEFRLevel.C1_PLUS, topic: 'cleft_sentences', approved: true },
+    { b: 2.15, cefr: CEFRLevel.C1_PLUS, topic: 'participle_clauses', approved: true },
+    { b: 2.3, cefr: CEFRLevel.C1_PLUS, topic: 'negative_inversion', approved: false },
   ];
 
-  grammarDifficulties.forEach((g, index) => {
+  grammarDifficulties.forEach((g) => {
     itemsData.push({
       content: `Choose the correct grammatical form to complete the sentence (${g.topic}).`,
       options: {
@@ -214,7 +225,7 @@ async function main() {
       skill: Skill.GRAMMAR,
       cefrTarget: g.cefr,
       irtB: g.b,
-      status: index < 12 ? ItemStatus.FINAL_APPROVED : ItemStatus.DRAFT,
+      status: g.approved ? ItemStatus.FINAL_APPROVED : ItemStatus.DRAFT,
       topicTag: g.topic,
     });
   });
