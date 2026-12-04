@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -18,6 +19,8 @@ import { readT2Thresholds } from '../domain/duplicate-config';
  */
 @Injectable()
 export class FinalCheckBatchUseCase {
+  private readonly logger = new Logger(FinalCheckBatchUseCase.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly semantic: CheckSemanticDuplicatesUseCase,
@@ -57,6 +60,10 @@ export class FinalCheckBatchUseCase {
       if (semantic.skipped) throw new Error('T3_UNAVAILABLE');
       await this.answer.execute(batchId, 'C3');
     } catch (error) {
+      const reason = error instanceof Error ? error.message : 'UNKNOWN';
+      this.logger.error(
+        `Kiểm tra C3 (T3/G5) thất bại cho lô ${batchId}: ${reason}`,
+      );
       if (error instanceof Error && error.message === 'AI_BUDGET_EXCEEDED')
         throw new ConflictException({
           code: 'BATCH_BUDGET_EXCEEDED',

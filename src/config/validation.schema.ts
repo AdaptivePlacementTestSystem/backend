@@ -85,10 +85,14 @@ export const validationSchema = Joi.object({
   CAT_SESSION_GRACE_SECONDS: Joi.number().integer().positive().default(60),
   CAT_TOP_N_ITEMS: Joi.number().integer().min(1).default(5),
 
-  // Gemini
+  // Gemini & Groq (G5 cross-model verification)
   GEMINI_API_KEY: Joi.string().optional(),
-  AI_GENERATION_MAX_ITEMS: Joi.number().integer().min(1).max(50).default(20),
-  GEMINI_MODEL: Joi.string().default('gemini-2.5-flash'),
+  AI_GENERATION_MAX_ITEMS: Joi.number().integer().min(1).max(50).default(50),
+  AI_GENERATION_CHUNK_SIZE: Joi.number().integer().min(1).max(20).default(10),
+  AI_CHECK_BATCH_SIZE: Joi.number().integer().min(1).max(10).default(5),
+  GEMINI_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
+  GROQ_API_KEY: Joi.string().allow('').optional(),
+  GROQ_MODEL: Joi.string().default('qwen/qwen3.8-27b'),
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),

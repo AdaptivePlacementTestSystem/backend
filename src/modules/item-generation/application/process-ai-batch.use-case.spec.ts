@@ -189,4 +189,119 @@ describe('ProcessAiBatchUseCase — F-10 AI Question Tagging (topicTag)', () => 
     expect(createdItems).toHaveLength(1);
     expect(createdItems[0]?.topicTag).toBe('conditionals');
   });
+
+  it('bóc tách markdown code fence (```json ... ```) khi LLM bọc mảng JSON', async () => {
+    const createdItems: Array<Record<string, unknown>> = [];
+    vi.spyOn(LiteLlmClient.prototype, 'generate').mockResolvedValue({
+      content: `\`\`\`json\n${JSON.stringify([
+        {
+          content: 'She ___ English for five years.',
+          options: {
+            A: 'has studied',
+            B: 'studied',
+            C: 'studies',
+            D: 'studying',
+          },
+          correctAnswer: 'A',
+          explanation: 'Present perfect is used with "for five years".',
+          skill: 'GRAMMAR',
+          cefrTarget: 'B1',
+          topicTag: 'present_perfect',
+          irtB: 0.2,
+        },
+      ])}\n\`\`\``,
+      model: 'gemini-2.5-flash',
+      promptTokens: 12,
+      completionTokens: 25,
+    });
+
+    const prisma = createMockPrisma(
+      {
+        id: 'batch-3',
+        skill: 'GRAMMAR',
+        cefrTarget: 'B1',
+        topicTag: null,
+        requestedCount: 1,
+      },
+      createdItems,
+    );
+
+    const useCase = new ProcessAiBatchUseCase(prisma);
+    await useCase.execute('batch-3', {
+      jobId: 'job-1',
+      batchId: 'batch-3',
+      token: 'lease-token-3',
+    });
+
+    expect(createdItems).toHaveLength(1);
+    expect(createdItems[0]?.topicTag).toBe('present_perfect');
+  });
+
+  it('tự động chia nhỏ theo AI_GENERATION_CHUNK_SIZE khi số lượng vượt một đợt sinh', async () => {
+    process.env.AI_GENERATION_CHUNK_SIZE = '2';
+    const createdItems: Array<Record<string, unknown>> = [];
+    const generateSpy = vi
+      .spyOn(LiteLlmClient.prototype, 'generate')
+      .mockResolvedValueOnce({
+        content: JSON.stringify([
+          {
+            content: 'Chunk 1 Q1 ___',
+            options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+            correctAnswer: 'A',
+            explanation: 'Explain 1',
+            skill: 'GRAMMAR',
+            cefrTarget: 'B1',
+            irtB: 0.1,
+          },
+          {
+            content: 'Chunk 1 Q2 ___',
+            options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+            correctAnswer: 'B',
+            explanation: 'Explain 2',
+            skill: 'GRAMMAR',
+            cefrTarget: 'B1',
+            irtB: 0.2,
+          },
+        ]),
+        model: 'gemini-3.5-flash-lite',
+        promptTokens: 10,
+        completionTokens: 20,
+      })
+      .mockResolvedValueOnce({
+        content: JSON.stringify([
+          {
+            content: 'Chunk 2 Q3 ___',
+            options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+            correctAnswer: 'C',
+            explanation: 'Explain 3',
+            skill: 'GRAMMAR',
+            cefrTarget: 'B1',
+            irtB: 0.3,
+          },
+        ]),
+        model: 'gemini-3.5-flash-lite',
+        promptTokens: 10,
+        completionTokens: 15,
+      });
+
+    const prisma = createMockPrisma(
+      {
+        id: 'batch-chunk',
+        skill: 'GRAMMAR',
+        cefrTarget: 'B1',
+        topicTag: null,
+        requestedCount: 3,
+      },
+      createdItems,
+    );
+
+    await new ProcessAiBatchUseCase(prisma).execute('batch-chunk', {
+      jobId: 'job-1',
+      batchId: 'batch-chunk',
+      token: 'lease-token-chunk',
+    });
+
+    expect(generateSpy).toHaveBeenCalledTimes(2);
+    expect(createdItems).toHaveLength(3);
+  });
 });
