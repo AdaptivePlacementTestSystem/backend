@@ -2,7 +2,7 @@ export const GEMINI_OPENAI_BASE_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai';
 export const GROQ_OPENAI_BASE_URL = 'https://api.groq.com/openai';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-export const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
+export const DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b';
 
 /** LiteLLM uses /v1; Gemini's OpenAI-compatible base already includes its version. */
 export function openAiCompatibleUrl(

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { contentFingerprint } from '../domain/content-fingerprint';
 import { CheckIndependentAnswerUseCase } from './check-independent-answer.use-case';
 
 function makePrisma(items: Array<Record<string, unknown>>) {
@@ -20,6 +21,11 @@ afterEach(() => {
 });
 describe('kiểm tra đáp án độc lập', () => {
   it('không gửi đáp án gốc cho mô hình và ghi cờ khi kết quả khác', async () => {
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('AI_CHECK_BASE_URL', '');
+    vi.stubEnv('AI_CHECK_API_KEY', '');
+    vi.stubEnv('AI_CHECK_MODEL', '');
+    vi.stubEnv('AI_CHECK_DELAY_MS', '0');
     vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
     vi.stubEnv('LITELLM_API_KEY', 'key');
     vi.stubEnv('LITELLM_MODEL', 'model');
@@ -108,6 +114,11 @@ describe('kiểm tra đáp án độc lập', () => {
   });
 
   it('tự động dùng Gemini OpenAI-compatible khi chỉ cấu hình GEMINI_API_KEY', async () => {
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('AI_CHECK_BASE_URL', '');
+    vi.stubEnv('AI_CHECK_API_KEY', '');
+    vi.stubEnv('AI_CHECK_MODEL', '');
+    vi.stubEnv('AI_CHECK_DELAY_MS', '0');
     vi.stubEnv('LITELLM_BASE_URL', '');
     vi.stubEnv('LITELLM_API_KEY', '');
     vi.stubEnv('LITELLM_MODEL', '');
@@ -159,6 +170,11 @@ describe('kiểm tra đáp án độc lập', () => {
   });
 
   it('bóc tách markdown code fence (```json ... ```) khi kiểm tra đáp án và lời giải', async () => {
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('AI_CHECK_BASE_URL', '');
+    vi.stubEnv('AI_CHECK_API_KEY', '');
+    vi.stubEnv('AI_CHECK_MODEL', '');
+    vi.stubEnv('AI_CHECK_DELAY_MS', '0');
     vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
     vi.stubEnv('LITELLM_API_KEY', 'key');
     vi.stubEnv('LITELLM_MODEL', 'gemini-2.5-flash');
@@ -214,6 +230,7 @@ describe('kiểm tra đáp án độc lập', () => {
   });
 
   it('ưu tiên Groq và gom nhiều câu trong cùng lượt kiểm tra G5', async () => {
+    vi.stubEnv('AI_CHECK_DELAY_MS', '0');
     vi.stubEnv('GROQ_API_KEY', 'gsk_check_key');
     vi.stubEnv('GROQ_MODEL', 'llama-3.3-70b-versatile');
     vi.stubEnv('AI_CHECK_BATCH_SIZE', '5');
@@ -286,5 +303,38 @@ describe('kiểm tra đáp án độc lập', () => {
     expect(fetcher.mock.calls[0][0]).toBe(
       'https://api.groq.com/openai/v1/chat/completions',
     );
+  });
+
+  it('bỏ qua câu đã kiểm tra G5 khớp contentHash ở cùng checkpoint khi retry', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'gsk_check_key');
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    const doneHash = contentFingerprint({
+      content: 'Done Q',
+      options: { A: 'one', B: 'two', C: 'three', D: 'four' },
+      correctAnswer: 'A',
+      explanation: 'Done explanation',
+    });
+    const prisma = makePrisma([
+      {
+        id: 'done-1',
+        content: 'Done Q',
+        options: { A: 'one', B: 'two', C: 'three', D: 'four' },
+        correctAnswer: 'A',
+        explanation: { content: 'Done explanation' },
+        contentHash: doneHash,
+        checkResults: [
+          {
+            contentHash: doneHash,
+            reasonCodes: ['INDEPENDENT_ANSWER_CHECKED'],
+          },
+        ],
+      },
+    ]);
+    const result = await new CheckIndependentAnswerUseCase(
+      prisma as never,
+    ).execute('batch', 'C1');
+    expect(result).toEqual({ checked: 1, flagged: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
