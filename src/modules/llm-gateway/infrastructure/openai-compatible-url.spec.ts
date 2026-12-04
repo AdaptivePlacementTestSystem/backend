@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GROQ_OPENAI_BASE_URL,
   openAiCompatibleUrl,
+  resolveCheckGatewayConfig,
   resolveGatewayKey,
 } from './openai-compatible-url';
 
@@ -44,5 +46,30 @@ describe('OpenAI compatible endpoint URLs', () => {
         env,
       ),
     ).toBeUndefined();
+  });
+
+  it('ưu tiên Groq cho G5 khi có GROQ_API_KEY và fallback về Gemini khi chưa đặt', () => {
+    expect(
+      resolveCheckGatewayConfig({
+        GROQ_API_KEY: 'gsk_test',
+        GEMINI_API_KEY: 'gem_test',
+      }),
+    ).toEqual({
+      baseUrl: GROQ_OPENAI_BASE_URL,
+      model: 'qwen/qwen3.8-27b',
+      apiKey: 'gsk_test',
+    });
+    expect(openAiCompatibleUrl(GROQ_OPENAI_BASE_URL, 'chat/completions')).toBe(
+      'https://api.groq.com/openai/v1/chat/completions',
+    );
+    expect(
+      resolveCheckGatewayConfig({
+        GEMINI_API_KEY: 'gem_test',
+      }),
+    ).toEqual({
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-3.5-flash-lite',
+      apiKey: 'gem_test',
+    });
   });
 });

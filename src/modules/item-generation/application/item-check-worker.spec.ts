@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ItemCheckWorker } from './item-check-worker';
 
@@ -46,8 +47,11 @@ describe('item check worker', () => {
     expect(jobs.finish).toHaveBeenCalledWith('job', 'token');
   });
   it('schedules a retry on failure without reporting success', async () => {
+    const errorSpy = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     const { jobs, checks, worker } = setup();
-    checks.execute.mockRejectedValueOnce(new Error('provider failed'));
+    checks.execute.mockRejectedValueOnce(new Error('LITELLM_HTTP_404'));
     await worker.processOne();
     expect(jobs.fail).toHaveBeenCalledWith(
       'job',
@@ -56,7 +60,11 @@ describe('item check worker', () => {
       3,
       'PROCESSING_FAILED',
     );
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('reason=LITELLM_HTTP_404'),
+    );
     expect(jobs.finish).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
   it('finishes a recovered job when the batch was already completed', async () => {
     const { jobs, checks, worker } = setup('READY_TO_ASSIGN');

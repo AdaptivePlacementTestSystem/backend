@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LiteLlmClient } from '../../../llm-gateway/infrastructure/litellm-client';
-import { resolveGatewayConfig } from '../../../llm-gateway/infrastructure/openai-compatible-url';
+import {
+  resolveGatewayConfig,
+  stripJsonFences,
+} from '../../../llm-gateway/infrastructure/openai-compatible-url';
 
 export interface ExplanationContentSchema {
   v: number;
@@ -12,12 +15,6 @@ export interface ExplanationContentSchema {
     C: string;
     D: string;
   };
-}
-
-function stripJsonFences(raw: string): string {
-  const trimmed = raw.trim();
-  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return match ? match[1].trim() : trimmed;
 }
 
 function parseExplanationJson(raw: string): ExplanationContentSchema | null {
@@ -119,7 +116,7 @@ export class GeminiFlashProvider {
         timeoutMs: 30000,
         maxPromptChars: 10000,
         maxResponseBytes: 65536,
-        maxOutputTokens: 1024,
+        maxOutputTokens: 2048,
       });
       const result = await client.generate(prompt);
       const parsed = parseExplanationJson(result.content);

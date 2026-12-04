@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckIndependentAnswerUseCase } from './check-independent-answer.use-case';
 
+function makePrisma(items: Array<Record<string, unknown>>) {
+  return {
+    item: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findMany: vi.fn().mockResolvedValue(items),
+    },
+    itemCheckResult: { create: vi.fn() },
+    $transaction: vi.fn((fn) =>
+      fn({ $executeRaw: vi.fn().mockResolvedValue(1) }),
+    ),
+  };
+}
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -121,25 +134,16 @@ describe('kiểm tra đáp án độc lập', () => {
         ),
     );
     vi.stubGlobal('fetch', fetcher);
-    const prisma = {
-      item: {
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'i1',
-            content: 'Question',
-            options: { A: 'one', B: 'two', C: 'three', D: 'four' },
-            correctAnswer: 'A',
-            explanation: { content: 'Why' },
-            contentHash: 'hash',
-          },
-        ]),
+    const prisma = makePrisma([
+      {
+        id: 'i1',
+        content: 'Question',
+        options: { A: 'one', B: 'two', C: 'three', D: 'four' },
+        correctAnswer: 'A',
+        explanation: { content: 'Why' },
+        contentHash: 'hash',
       },
-      itemCheckResult: { create: vi.fn() },
-      $transaction: vi.fn((fn) =>
-        fn({ $executeRaw: vi.fn().mockResolvedValue(1) }),
-      ),
-    };
+    ]);
     const result = await new CheckIndependentAnswerUseCase(
       prisma as never,
     ).execute('batch', 'C1');
@@ -151,6 +155,136 @@ describe('kiểm tra đáp án độc lập', () => {
       expect.objectContaining({
         authorization: 'Bearer gem-key',
       }),
+    );
+  });
+
+  it('bóc tách markdown code fence (```json ... ```) khi kiểm tra đáp án và lời giải', async () => {
+    vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
+    vi.stubEnv('LITELLM_API_KEY', 'key');
+    vi.stubEnv('LITELLM_MODEL', 'gemini-2.5-flash');
+    const fetcher = vi
+      .fn()
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({
+              model: 'gemini-2.5-flash',
+              choices: [
+                {
+                  finish_reason: 'stop',
+                  message: { content: '```json\n{"answer":"A"}\n```' },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      )
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({
+              model: 'gemini-2.5-flash',
+              choices: [
+                {
+                  finish_reason: 'stop',
+                  message: {
+                    content: '```json\n{"explanationSupportsAnswer":true}\n```',
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    const prisma = makePrisma([
+      {
+        id: 'i2',
+        content: 'Question fenced',
+        options: { A: 'one', B: 'two', C: 'three', D: 'four' },
+        correctAnswer: 'A',
+        explanation: { content: 'Why fenced' },
+        contentHash: 'hash',
+      },
+    ]);
+    const result = await new CheckIndependentAnswerUseCase(
+      prisma as never,
+    ).execute('batch', 'C1');
+    expect(result).toEqual({ checked: 1, flagged: 0 });
+  });
+
+  it('ưu tiên Groq và gom nhiều câu trong cùng lượt kiểm tra G5', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'gsk_check_key');
+    vi.stubEnv('GROQ_MODEL', 'llama-3.3-70b-versatile');
+    vi.stubEnv('AI_CHECK_BATCH_SIZE', '5');
+    const fetcher = vi
+      .fn()
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({
+              model: 'llama-3.3-70b-versatile',
+              choices: [
+                {
+                  finish_reason: 'stop',
+                  message: {
+                    content: JSON.stringify([
+                      { id: 'q1', answer: 'A' },
+                      { id: 'q2', answer: 'C' },
+                    ]),
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      )
+      .mockImplementationOnce(
+        async () =>
+          new Response(
+            JSON.stringify({
+              model: 'llama-3.3-70b-versatile',
+              choices: [
+                {
+                  finish_reason: 'stop',
+                  message: {
+                    content: JSON.stringify([
+                      { id: 'q1', explanationSupportsAnswer: true },
+                      { id: 'q2', explanationSupportsAnswer: true },
+                    ]),
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    const prisma = makePrisma([
+      {
+        id: 'q1',
+        content: 'Q1',
+        options: { A: 'one', B: 'two', C: 'three', D: 'four' },
+        correctAnswer: 'A',
+        explanation: { content: 'Why 1' },
+        contentHash: 'h1',
+      },
+      {
+        id: 'q2',
+        content: 'Q2',
+        options: { A: 'a', B: 'b', C: 'c', D: 'd' },
+        correctAnswer: 'B',
+        explanation: { content: 'Why 2' },
+        contentHash: 'h2',
+      },
+    ]);
+    const result = await new CheckIndependentAnswerUseCase(
+      prisma as never,
+    ).execute('batch', 'C3');
+    expect(result).toEqual({ checked: 2, flagged: 1 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[0][0]).toBe(
+      'https://api.groq.com/openai/v1/chat/completions',
     );
   });
 });
