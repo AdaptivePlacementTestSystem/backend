@@ -1,4 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ErrorCode } from '@apt/shared-types';
 import { describe, expect, it, vi } from 'vitest';
 import { UserRole } from '../../../auth/domain/enums/user-role.enum';
 import { GetExamRoundDetailUseCase } from './get-exam-round-detail.use-case';
@@ -23,18 +24,20 @@ describe('GetExamRoundDetailUseCase', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('chặn 403 nếu sinh viên không thuộc danh sách kỳ thi', async () => {
+  it('chặn 403 NOT_IN_ROUND nếu sinh viên không thuộc danh sách kỳ thi (Issue #23)', async () => {
     const prisma = {
       examRound: { findUnique: vi.fn().mockResolvedValue(baseRound) },
       examRoundParticipant: { findUnique: vi.fn().mockResolvedValue(null) },
     };
-    await expect(
-      new GetExamRoundDetailUseCase(prisma as never).execute(
-        'r1',
-        'stu-1',
-        UserRole.STUDENT,
-      ),
-    ).rejects.toThrow(ForbiddenException);
+    const error = await new GetExamRoundDetailUseCase(prisma as never)
+      .execute('r1', 'stu-1', UserRole.STUDENT)
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.getResponse()).toMatchObject({
+      code: ErrorCode.NOT_IN_ROUND,
+      message: 'Bạn không thuộc danh sách thi của kỳ này.',
+    });
   });
 
   it('trả về chi tiết kỳ thi kèm activeSessionId cho sinh viên thuộc kỳ và admin', async () => {

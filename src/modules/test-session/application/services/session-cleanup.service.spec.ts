@@ -116,4 +116,44 @@ describe('SessionCleanupService', () => {
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
     expect(cacheService.deleteState).toHaveBeenCalledWith('session-2');
   });
+
+  it('ignoreGracePeriod: true chốt ngay tại thời điểm hết giờ dù chưa qua grace 60s (Issue #22)', async () => {
+    const responses = Array.from({ length: 8 }, () => ({
+      thetaAfter: 0.3,
+      seAfter: 0.31,
+    }));
+
+    const res = await service.cleanupIfExpired(
+      {
+        id: 'session-3',
+        status: SessionStatus.IN_PROGRESS,
+        expiresAt: new Date(Date.now() - 1000), // vừa hết giờ
+        responses,
+      },
+      { ignoreGracePeriod: true },
+    );
+
+    expect(res.isExpired).toBe(true);
+    expect(res.status).toBe(SessionStatus.COMPLETED);
+    expect(res.stoppingReason).toBe(StoppingReason.TIMEOUT);
+    expect(computeResultUseCase.execute).toHaveBeenCalledWith(
+      'session-3',
+      0.3,
+      0.31,
+      StoppingReason.TIMEOUT,
+    );
+  });
+
+  it('không truyền ignoreGracePeriod vẫn giữ grace 60s như hành vi cũ', async () => {
+    const res = await service.cleanupIfExpired({
+      id: 'session-4',
+      status: SessionStatus.IN_PROGRESS,
+      expiresAt: new Date(Date.now() - 30 * 1000), // mới quá hạn 30s < grace 60s
+      responses: [{ thetaAfter: 0.1, seAfter: 0.4 }],
+    });
+
+    expect(res.isExpired).toBe(false);
+    expect(computeResultUseCase.execute).not.toHaveBeenCalled();
+    expect(prisma.testSession.update).not.toHaveBeenCalled();
+  });
 });
