@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { SessionStatus } from '../../domain/entities/test-session.entity';
 import { UserRole } from '../../../auth/domain/enums/user-role.enum';
 import { SessionCleanupService } from '../services/session-cleanup.service';
@@ -130,7 +131,7 @@ export class GetSessionResultUseCase {
       : [];
     const errorPatterns = rawErrorPatterns.map((e, index) => {
       const topicTag = e.topicTag ?? e.topic ?? `Chủ điểm ${index + 1}`;
-      const skill = e.skill ?? 'GRAMMAR';
+      const skill = resolveErrorPatternSkill(topicTag, e.skill);
       const itemsAttempted =
         typeof e.itemsAttempted === 'number'
           ? e.itemsAttempted
