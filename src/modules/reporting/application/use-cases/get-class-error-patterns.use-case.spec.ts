@@ -92,6 +92,35 @@ describe('GetClassErrorPatternsUseCase', () => {
     expect(result[0].errorRate).toBe(60); // 6 / 10 = 60%, không bị báo sai thành 10%
   });
 
+  it('suy luận đúng skill cho record cũ thiếu skill thay vì fallback cứng GRAMMAR', async () => {
+    prisma.languageProfile.findMany.mockResolvedValue([
+      {
+        errorPatterns: [
+          { topic: 'past_simple', itemsAttempted: 2, itemsIncorrect: 1 },
+          {
+            topic: 'sustainable_vocab',
+            itemsAttempted: 2,
+            itemsIncorrect: 1,
+          },
+        ],
+      },
+    ]);
+
+    const result = await useCase.execute();
+
+    expect(result).toHaveLength(2);
+    expect(result.find((x) => x.topicTag === 'past_simple')?.skill).toBe(
+      'GRAMMAR',
+    );
+    expect(result.find((x) => x.topicTag === 'sustainable_vocab')?.skill).toBe(
+      'VOCABULARY',
+    );
+    // Không được gộp nhầm 2 chủ điểm khác kỹ năng vào cùng một key
+    expect(
+      result.find((x) => x.topicTag === 'sustainable_vocab')?.skill,
+    ).not.toBe('GRAMMAR');
+  });
+
   it('lọc theo examRoundId: kiểm tra kỳ thi và ném 404 nếu không tìm thấy', async () => {
     prisma.examRound.findUnique.mockResolvedValue(null);
 

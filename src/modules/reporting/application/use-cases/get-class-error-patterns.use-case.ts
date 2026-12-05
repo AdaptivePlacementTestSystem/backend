@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { ErrorCode } from '@apt/shared-types';
 
 export interface ClassErrorPatternDto {
@@ -61,7 +62,7 @@ export class GetClassErrorPatternsUseCase {
       for (const ep of patterns as any[]) {
         const topic = ep.topicTag || ep.topic;
         if (!topic) continue;
-        const skill = ep.skill || 'GRAMMAR';
+        const skill = resolveErrorPatternSkill(topic, ep.skill);
         const attempted = Number(
           ep.itemsAttempted ?? ep.total ?? ep.count ?? 1,
         );

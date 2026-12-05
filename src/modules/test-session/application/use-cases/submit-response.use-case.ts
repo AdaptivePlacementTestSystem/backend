@@ -91,11 +91,19 @@ export class SubmitResponseUseCase {
 
     const estimate = this.catEngineService.computeEAP(allHistory);
 
+    // session.responses đã được sắp xếp answeredAt ASC bởi PrismaTestSessionRepository.findById
+    // -> seHistory = [SE_0, ..., SE_{k-1}, SE_k] với SE_k là SE hiện tại (SRS Mục 4.5, DC-46)
+    const seHistory = [
+      ...session.responses.map((r) => r.seAfter),
+      estimate.standardError,
+    ];
+
     const stoppingCheck = this.catEngineService.checkStoppingCriterion({
       itemCount: allHistory.length,
       standardError: estimate.standardError,
       currentTheta: estimate.theta,
       expiresAt: session.expiresAt,
+      seHistory,
     });
 
     const responseEntity = new SessionResponseEntity(
