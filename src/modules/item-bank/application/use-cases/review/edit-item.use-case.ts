@@ -15,13 +15,22 @@ import {
 import { ItemStatus, ItemBatchStatus, ErrorCode } from '@apt/shared-types';
 import * as crypto from 'crypto';
 import { lockAndAssertBatchInReview } from './batch-review-helper';
+import { contentFingerprint } from '../../../../item-generation/domain/content-fingerprint';
 
-export function computeItemContentHash(
+const normalizeContent = (content: string | null | undefined) =>
+  (content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * @deprecated Hash legacy do EditItemUseCase tự sinh trước đây
+ * (`${content}###${options}###${explanation}`). Giữ lại để truy vấn các bản ghi
+ * cũ chưa được migrate sang `contentFingerprint` chuẩn.
+ */
+export function computeLegacyItemContentHash(
   content: string,
   options?: OptionMap,
   explanation?: string,
 ): string {
-  const normContent = (content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normContent = normalizeContent(content);
   const optStr = options
     ? ['A', 'B', 'C', 'D']
         .map(
@@ -30,7 +39,7 @@ export function computeItemContentHash(
         )
         .join('|')
     : '';
-  const normExp = (explanation || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normExp = normalizeContent(explanation);
   return crypto
     .createHash('sha256')
     .update(`${normContent}###${optStr}###${normExp}`)
@@ -118,25 +127,64 @@ export class EditItemUseCase {
     const finalOptions = dto.options
       ? (dto.options as OptionMap)
       : (item.options as unknown as OptionMap);
+    const finalCorrectAnswer = dto.correctAnswer
+      ? dto.correctAnswer.toUpperCase()
+      : item.correctAnswer;
     const finalExplanation =
       dto.explanation !== undefined
         ? dto.explanation.trim()
         : item.explanation?.content || '';
-    const newContentHash = computeItemContentHash(
+    // Hash chuẩn dùng chung toàn hệ thống (C1/C2/C3 và EditItem) — Issue #21.
+    const newContentHash = contentFingerprint({
+      content: finalContent,
+      options: finalOptions as unknown as Record<string, string>,
+      correctAnswer: finalCorrectAnswer,
+      explanation: finalExplanation,
+    });
+    // Hash legacy (dữ liệu cũ chưa migrate) để vẫn chặn được trùng lặp.
+    const legacyContentHash = computeLegacyItemContentHash(
       finalContent,
       finalOptions,
       finalExplanation,
     );
+    const normalizedFinalContent = normalizeContent(finalContent);
 
-    // T1 duplicate check (BR-27): kiểm tra trùng hash với các câu khác không bị loại
-    const duplicate = await this.prisma.item.findFirst({
+    // T1 duplicate check (BR-27): kiểm tra trùng hash với các câu khác không bị loại.
+    // - Khớp contentHash chuẩn (contentFingerprint) hoặc hash legacy.
+    // - Hoặc trùng nguyên văn nội dung câu hỏi `content` (không phân biệt hoa/thường).
+    let duplicate = await this.prisma.item.findFirst({
       where: {
         id: { not: itemId },
-        contentHash: newContentHash,
         status: { notIn: [ItemStatus.REJECTED, ItemStatus.AI_REJECTED] },
+        OR: [
+          { contentHash: { in: [newContentHash, legacyContentHash] } },
+          { content: { equals: finalContent, mode: 'insensitive' } },
+        ],
       },
       select: { id: true },
     });
+
+    // Fallback: bắt trường hợp `content` chỉ khác nhau về khoảng trắng
+    // (DB `equals` không chuẩn hóa được whitespace).
+    if (!duplicate) {
+      const candidates = await this.prisma.item.findFirst({
+        where: {
+          id: { not: itemId },
+          status: { notIn: [ItemStatus.REJECTED, ItemStatus.AI_REJECTED] },
+          content: {
+            contains: normalizedFinalContent,
+            mode: 'insensitive',
+          },
+        },
+        select: { id: true, content: true },
+      });
+      if (
+        candidates &&
+        normalizeContent(candidates.content) === normalizedFinalContent
+      ) {
+        duplicate = { id: candidates.id };
+      }
+    }
 
     if (duplicate) {
       throw new UnprocessableEntityException({
@@ -181,9 +229,7 @@ export class EditItemUseCase {
         data: {
           content: finalContent,
           options: finalOptions as any,
-          correctAnswer: dto.correctAnswer
-            ? dto.correctAnswer.toUpperCase()
-            : item.correctAnswer,
+          correctAnswer: finalCorrectAnswer,
           contentHash: newContentHash,
           firstReview: updatedFirstReview,
         },

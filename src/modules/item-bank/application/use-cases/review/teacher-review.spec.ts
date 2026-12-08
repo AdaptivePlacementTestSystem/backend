@@ -6,10 +6,19 @@ import {
   ConflictException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { ItemStatus, ReviewAction, ItemBatchStatus } from '@apt/shared-types';
+import {
+  ItemStatus,
+  ReviewAction,
+  ItemBatchStatus,
+  ErrorCode,
+} from '@apt/shared-types';
 import { GetTeacherReviewTasksUseCase } from './get-teacher-review-tasks.use-case';
 import { GetBatchItemsForReviewUseCase } from './get-batch-items-for-review.use-case';
-import { EditItemUseCase } from './edit-item.use-case';
+import {
+  EditItemUseCase,
+  computeLegacyItemContentHash,
+} from './edit-item.use-case';
+import { contentFingerprint } from '../../../../item-generation/domain/content-fingerprint';
 import { ReviewItemUseCase } from './review-item.use-case';
 import { GetTeacherConfirmTasksUseCase } from './get-teacher-confirm-tasks.use-case';
 import { GetBatchItemsForConfirmUseCase } from './get-batch-items-for-confirm.use-case';
@@ -158,6 +167,110 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
       await expect(
         useCase.execute('teacher-1', 'item-1', { content: 'New' }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('chặn trùng theo contentFingerprint chuẩn khi chỉnh sửa (Issue #21 / BR-27)', async () => {
+      const existingItem = {
+        id: 'item-1',
+        batchId: 'batch-1',
+        batch: { id: 'batch-1', status: ItemBatchStatus.IN_REVIEW },
+        reviewerId: 'teacher-1',
+        status: ItemStatus.DRAFT,
+        content: 'Original stem',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        correctAnswer: 'A',
+        firstReview: {},
+        explanation: { content: 'Original explanation' },
+        checkResults: [],
+      };
+
+      prismaMock.item.findUnique.mockResolvedValue(existingItem);
+      // Giả lập câu khác trong hệ thống trùng fingerprint chuẩn.
+      prismaMock.item.findFirst.mockResolvedValue({ id: 'item-dup' });
+
+      const useCase = new EditItemUseCase(prismaMock);
+      const error = await useCase
+        .execute('teacher-1', 'item-1', {
+          content: 'Updated stem',
+          options: { A: '10', B: '20', C: '30', D: '40' },
+        })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(error.getResponse()).toMatchObject({
+        code: ErrorCode.DUPLICATE_AFTER_EDIT,
+      });
+
+      // contentHash lưu DB phải theo contentFingerprint chuẩn, đồng thời vẫn
+      // kiểm tra hash legacy để tương thích dữ liệu cũ.
+      const expectedHash = contentFingerprint({
+        content: 'Updated stem',
+        options: { A: '10', B: '20', C: '30', D: '40' },
+        correctAnswer: 'A',
+        explanation: 'Original explanation',
+      });
+      const expectedLegacyHash = computeLegacyItemContentHash(
+        'Updated stem',
+        { A: '10', B: '20', C: '30', D: '40' },
+        'Original explanation',
+      );
+      expect(prismaMock.item.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { not: 'item-1' },
+            status: {
+              notIn: [ItemStatus.REJECTED, ItemStatus.AI_REJECTED],
+            },
+            OR: expect.arrayContaining([
+              {
+                contentHash: {
+                  in: [expectedHash, expectedLegacyHash],
+                },
+              },
+            ]),
+          }),
+        }),
+      );
+    });
+
+    it('chặn trùng khi nội dung câu hỏi trùng nguyên văn dù contentHash khác (Issue #21 / BR-27)', async () => {
+      const existingItem = {
+        id: 'item-1',
+        batchId: 'batch-1',
+        batch: { id: 'batch-1', status: ItemBatchStatus.IN_REVIEW },
+        reviewerId: 'teacher-1',
+        status: ItemStatus.DRAFT,
+        content: 'Original stem',
+        options: { A: '1', B: '2', C: '3', D: '4' },
+        correctAnswer: 'A',
+        firstReview: {},
+        explanation: { content: 'Original explanation' },
+        checkResults: [],
+      };
+
+      prismaMock.item.findUnique.mockResolvedValue(existingItem);
+      // Chỉ khớp nhánh `content` (không phân biệt hoa/thường), hash thì không.
+      prismaMock.item.findFirst.mockImplementation(async ({ where }: any) => {
+        const contentClause = (where.OR ?? []).find(
+          (clause: any) =>
+            clause.content?.equals &&
+            clause.content.equals.trim().toLowerCase().replace(/\s+/g, ' ') ===
+              'duplicate stem',
+        );
+        return contentClause ? { id: 'item-content-dup' } : null;
+      });
+
+      const useCase = new EditItemUseCase(prismaMock);
+      const error = await useCase
+        .execute('teacher-1', 'item-1', {
+          content: '  DUPLICATE   STEM  ',
+        })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect(error.getResponse()).toMatchObject({
+        code: ErrorCode.DUPLICATE_AFTER_EDIT,
+      });
     });
   });
 

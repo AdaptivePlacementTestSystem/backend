@@ -27,12 +27,15 @@ export class SessionCleanupService {
     private readonly computeResultUseCase: ComputeResultUseCase,
   ) {}
 
-  async cleanupIfExpired(session: {
-    id: string;
-    status: SessionStatus | string;
-    expiresAt: Date | null;
-    responses: Array<{ thetaAfter?: number | null; seAfter?: number | null }>;
-  }): Promise<CleanupResult> {
+  async cleanupIfExpired(
+    session: {
+      id: string;
+      status: SessionStatus | string;
+      expiresAt: Date | null;
+      responses: Array<{ thetaAfter?: number | null; seAfter?: number | null }>;
+    },
+    options?: { ignoreGracePeriod?: boolean },
+  ): Promise<CleanupResult> {
     if (session.status !== SessionStatus.IN_PROGRESS || !session.expiresAt) {
       return { isExpired: false };
     }
@@ -42,9 +45,13 @@ export class SessionCleanupService {
     const minItems =
       this.configService.get<number>('cat.boundaryMinItems') ?? 8;
 
-    // Kiểm tra đã quá hạn (kèm thời gian ân hạn grace period)
-    const isExpired =
-      Date.now() > session.expiresAt.getTime() + graceSeconds * 1000;
+    // Kiểm tra đã quá hạn. Mặc định vẫn cộng thời gian ân hạn (grace period)
+    // để không cắt ngang thao tác đang gửi câu trả lời. Khi client đã thực sự
+    // hết giờ (ví dụ màn kết quả gọi ngay tại 00:00), caller truyền
+    // `ignoreGracePeriod: true` để chốt ngay — Issue #22.
+    const isExpired = options?.ignoreGracePeriod
+      ? Date.now() >= session.expiresAt.getTime()
+      : Date.now() > session.expiresAt.getTime() + graceSeconds * 1000;
     if (!isExpired) {
       return { isExpired: false };
     }

@@ -70,11 +70,13 @@ export const validationSchema = Joi.object({
   CAT_PRIOR_VARIANCE: Joi.number().positive().default(1.0),
   CAT_QUADRATURE_POINTS: Joi.number().integer().positive().default(41),
   CAT_MAX_ITEMS: Joi.number().integer().positive().default(25),
-  CAT_SE_THRESHOLD: Joi.number().positive().default(0.35),
+  CAT_SE_THRESHOLD: Joi.number().positive().default(0.45),
   // Outlier Early Stop (ngưỡng θ)
   CAT_OUTLIER_THETA_MIN: Joi.number().default(-2.5),
   CAT_OUTLIER_THETA_MAX: Joi.number().default(1.5),
   CAT_OUTLIER_MIN_ITEMS: Joi.number().integer().positive().default(8),
+  // Ngưỡng hội tụ ΔSE trong 3 câu liên tiếp (SRS Mục 4.5 & DC-46)
+  CAT_OUTLIER_SE_DELTA: Joi.number().positive().default(0.01),
   // Tương thích ngược
   CAT_BOUNDARY_BMIN: Joi.number().default(-2.5),
   CAT_BOUNDARY_BMAX: Joi.number().default(1.5),

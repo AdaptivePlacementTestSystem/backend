@@ -69,7 +69,7 @@ export const configuration = () => ({
     priorVariance: parseFloat(process.env.CAT_PRIOR_VARIANCE ?? '1.0'),
     quadraturePoints: parseInt(process.env.CAT_QUADRATURE_POINTS ?? '41', 10), // [-4,+4], bước 0.2
     maxItems: parseInt(process.env.CAT_MAX_ITEMS ?? '25', 10),
-    seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.35'), // điều kiện dừng SE < 0.35
+    seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.45'), // điều kiện dừng SE < 0.45 (DC-46)
     // Outlier Early Stop (ngưỡng năng lực θ sau >= 8 câu, SRS Mục 4.5)
     outlierThetaMin: parseFloat(
       process.env.CAT_OUTLIER_THETA_MIN ??
@@ -87,6 +87,8 @@ export const configuration = () => ({
         '8',
       10,
     ),
+    // Ngưỡng hội tụ ΔSE cho Outlier Early Stop (ΔSE < 0.01 trong 3 câu liên tiếp, SRS Mục 4.5 & DC-46)
+    outlierSeDelta: parseFloat(process.env.CAT_OUTLIER_SE_DELTA ?? '0.01'),
     // Giữ tương thích ngược với cấu hình cũ
     boundaryBMin: parseFloat(
       process.env.CAT_OUTLIER_THETA_MIN ??
