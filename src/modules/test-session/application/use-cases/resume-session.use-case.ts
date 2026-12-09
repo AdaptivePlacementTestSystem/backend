@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  Inject,
+  Optional,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { RedisSessionCacheService } from '../../infrastructure/cache/redis-session-cache.service';
 import { SessionCleanupService } from '../services/session-cleanup.service';
@@ -17,6 +23,7 @@ export class ResumeSessionUseCase {
     private readonly sessionCleanupService: SessionCleanupService,
     @Inject('IItemRepository')
     private readonly itemRepository: IItemRepository,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async execute(sessionId: string): Promise<{
@@ -62,13 +69,26 @@ export class ResumeSessionUseCase {
       const responses = session.responses;
       const lastResponse =
         responses.length > 0 ? responses[responses.length - 1] : null;
+      const thetaInit =
+        this.configService?.get<number>('cat.thetaInit') ?? -0.5;
+      const priorVariance =
+        this.configService?.get<number>('cat.priorVariance') ?? 1.0;
+      const priorSD = Math.sqrt(priorVariance);
+
+      let lastSkillPicked = lastResponse?.skill ?? null;
+      if (!lastSkillPicked && lastResponse) {
+        const lastItem = await this.itemRepository.findById(
+          lastResponse.itemId,
+        );
+        lastSkillPicked = (lastItem?.skill as any) ?? null;
+      }
 
       cacheState = {
         state: 'READY_FOR_NEXT',
         currentItemId: null,
-        theta: lastResponse ? lastResponse.thetaAfter : -0.5,
-        se: lastResponse ? lastResponse.seAfter : 1.0,
-        lastSkillPicked: null,
+        theta: lastResponse ? lastResponse.thetaAfter : thetaInit,
+        se: lastResponse ? lastResponse.seAfter : priorSD,
+        lastSkillPicked,
         itemsAdministered: responses.map((r) => r.itemId),
         lastUpdated: new Date().toISOString(),
       };

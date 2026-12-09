@@ -155,4 +155,87 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       'ITEM_BANK_BOUNDARY',
     );
   });
+
+  it('cache miss: tái tạo itemsAdministered từ session.responses + itemId mới (không trùng) và lưu lastSkillPicked = item.skill', async () => {
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9, 0.8]));
+    cacheService.getState.mockResolvedValue(null);
+    catEngineService.computeEAP.mockReturnValue({
+      theta: 0.4,
+      standardError: 0.65,
+    });
+    itemRepository.findById.mockResolvedValue({
+      id: 'item-3',
+      correctAnswer: 'B',
+      irtB: 0.4,
+      skill: Skill.GRAMMAR,
+    });
+
+    const res = await useCase.execute({
+      sessionId: 'session-1',
+      itemId: 'item-3',
+      response: 'B',
+      responseTimeMs: 1200,
+    });
+
+    expect(res.isCorrect).toBe(true);
+    expect(cacheService.setState).toHaveBeenCalledWith(
+      'session-1',
+      expect.objectContaining({
+        state: 'READY_FOR_NEXT',
+        currentItemId: null,
+        theta: 0.4,
+        se: 0.65,
+        lastSkillPicked: Skill.GRAMMAR,
+        itemsAdministered: ['item-1', 'item-2', 'item-3'],
+      }),
+    );
+
+    // Nếu itemId đã có trong session.responses thì không thêm trùng
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9, 0.8, 0.7]));
+    await useCase.execute({
+      sessionId: 'session-1',
+      itemId: 'item-3',
+      response: 'B',
+    });
+    expect(cacheService.setState).toHaveBeenLastCalledWith(
+      'session-1',
+      expect.objectContaining({
+        itemsAdministered: ['item-1', 'item-2', 'item-3'],
+      }),
+    );
+  });
+
+  it('báo lỗi khi phiên không tồn tại, câu hỏi không khớp WAITING_FOR_ANSWER, hoặc không tìm thấy câu hỏi', async () => {
+    sessionRepository.findById.mockResolvedValue(null);
+    await expect(
+      useCase.execute({
+        sessionId: 'missing',
+        itemId: 'item-1',
+        response: 'A',
+      }),
+    ).rejects.toThrow('Phiên thi không tồn tại hoặc đã kết thúc');
+
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9]));
+    cacheService.getState.mockResolvedValue({
+      state: 'WAITING_FOR_ANSWER',
+      currentItemId: 'item-other',
+    });
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-2',
+        response: 'A',
+      }),
+    ).rejects.toThrow('Câu hỏi nộp không khớp với câu hỏi hiện tại');
+
+    cacheService.getState.mockResolvedValue(null);
+    itemRepository.findById.mockResolvedValue(null);
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'missing-item',
+        response: 'A',
+      }),
+    ).rejects.toThrow('Không tìm thấy câu hỏi tương ứng');
+  });
 });

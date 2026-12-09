@@ -71,6 +71,7 @@ export const validationSchema = Joi.object({
   CAT_QUADRATURE_POINTS: Joi.number().integer().positive().default(41),
   CAT_MAX_ITEMS: Joi.number().integer().positive().default(25),
   CAT_SE_THRESHOLD: Joi.number().positive().default(0.45),
+  CAT_SE_MEDIUM_THRESHOLD: Joi.number().positive().default(0.6),
   // Outlier Early Stop (ngưỡng θ)
   CAT_OUTLIER_THETA_MIN: Joi.number().default(-2.5),
   CAT_OUTLIER_THETA_MAX: Joi.number().default(1.5),

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
@@ -11,6 +12,7 @@ export class ComputeResultUseCase {
   constructor(
     private readonly sessionRepository: PrismaTestSessionRepository,
     private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async execute(
@@ -41,14 +43,24 @@ export class ComputeResultUseCase {
       stoppingReason,
     );
 
+    const seThreshold =
+      this.configService?.get<number>('cat.seThreshold') ?? 0.45;
+    const seMediumThreshold =
+      this.configService?.get<number>('cat.seMediumThreshold') ?? 0.6;
+    const outlierThetaMax =
+      this.configService?.get<number>('cat.outlierThetaMax') ?? 1.5;
+    const outlierThetaMin =
+      this.configService?.get<number>('cat.outlierThetaMin') ?? -2.5;
+
     const cefrLevel = this.mapThetaToCEFR(thetaFinal);
     const cefrConfidence =
-      seFinal < 0.35
+      seFinal < seThreshold
         ? CEFRConfidence.HIGH
-        : seFinal < 0.5
+        : seFinal < seMediumThreshold
           ? CEFRConfidence.MEDIUM
           : CEFRConfidence.LOW;
-    const boundaryEffect = thetaFinal > 1.5 || thetaFinal < -2.5;
+    const boundaryEffect =
+      thetaFinal > outlierThetaMax || thetaFinal < outlierThetaMin;
 
     const ci95Lower = parseFloat((thetaFinal - 1.96 * seFinal).toFixed(4));
     const ci95Upper = parseFloat((thetaFinal + 1.96 * seFinal).toFixed(4));
