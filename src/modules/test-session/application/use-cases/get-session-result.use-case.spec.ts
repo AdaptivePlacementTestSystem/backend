@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GetSessionResultUseCase } from './get-session-result.use-case';
+import { SessionCleanupService } from '../services/session-cleanup.service';
 import {
   NotFoundException,
   ForbiddenException,
@@ -14,16 +15,40 @@ import { UserRole } from '../../../auth/domain/enums/user-role.enum';
 describe('GetSessionResultUseCase', () => {
   let useCase: GetSessionResultUseCase;
   let prisma: any;
+  let cleanupService: SessionCleanupService;
+  let computeResult: any;
 
   beforeEach(() => {
     prisma = {
       testSession: {
         findUnique: vi.fn(),
+        update: vi.fn().mockResolvedValue({}),
       },
       languageProfile: {
         findUnique: vi.fn(),
       },
     };
+
+    computeResult = {
+      execute: vi.fn().mockResolvedValue(undefined),
+    };
+    const configService = {
+      get: vi.fn((key: string) => {
+        if (key === 'cat.sessionGraceSeconds') return 60;
+        if (key === 'cat.boundaryMinItems') return 8;
+        return undefined;
+      }),
+    };
+    const cacheService = {
+      deleteState: vi.fn().mockResolvedValue(undefined),
+    };
+
+    cleanupService = new SessionCleanupService(
+      prisma,
+      configService as never,
+      cacheService as never,
+      computeResult,
+    );
 
     useCase = new GetSessionResultUseCase(prisma);
   });
@@ -115,5 +140,122 @@ describe('GetSessionResultUseCase', () => {
     expect(result.skillProfiles).toHaveLength(2);
     expect(result.errorPatterns).toHaveLength(1);
     expect(result.durationSeconds).toBe(2100);
+  });
+
+  it('tự chốt COMPLETED + TIMEOUT khi hết giờ và đã làm >= 8 câu (Issue #22 / STU_010)', async () => {
+    const startedAt = new Date(Date.now() - 45 * 60 * 1000);
+    const completedAt = new Date();
+    const responses = Array.from({ length: 8 }, (_, index) => ({
+      thetaAfter: index === 7 ? 0.42 : 0.1,
+      seAfter: 0.3,
+      answeredAt: new Date(startedAt.getTime() + index * 1000),
+    }));
+
+    const inProgressSession = {
+      id: 'session-1',
+      studentId: 'student-1',
+      status: SessionStatus.IN_PROGRESS,
+      thetaFinal: null,
+      seFinal: null,
+      startedAt,
+      completedAt: null,
+      expiresAt: new Date(Date.now() - 1000), // vừa hết giờ (00:00)
+      stoppingReason: null,
+      responses,
+    };
+    const completedSession = {
+      ...inProgressSession,
+      status: SessionStatus.COMPLETED,
+      thetaFinal: 0.42,
+      seFinal: 0.3,
+      completedAt,
+      stoppingReason: StoppingReason.TIMEOUT,
+    };
+
+    prisma.testSession.findUnique
+      .mockResolvedValueOnce(inProgressSession)
+      .mockResolvedValueOnce(completedSession);
+    prisma.languageProfile.findUnique.mockResolvedValue({
+      cefrLevel: 'B1',
+      cefrConfidence: 'HIGH',
+      boundaryEffect: false,
+      confidenceInterval95: [0.0, 0.9],
+      skillProfiles: [],
+      errorPatterns: [],
+      aiRecommendations: [],
+    });
+
+    const useCaseWithCleanup = new GetSessionResultUseCase(
+      prisma,
+      cleanupService,
+    );
+    const result = await useCaseWithCleanup.execute(
+      'session-1',
+      'student-1',
+      UserRole.STUDENT,
+    );
+
+    expect(computeResult.execute).toHaveBeenCalledWith(
+      'session-1',
+      0.42,
+      0.3,
+      StoppingReason.TIMEOUT,
+    );
+    expect(result.status).toBe(SessionStatus.COMPLETED);
+    expect(result.stoppingReason).toBe(StoppingReason.TIMEOUT);
+    expect(result.totalItems).toBe(8);
+    // Đọc lại session sau khi lazy cleanup chốt phiên.
+    expect(prisma.testSession.findUnique).toHaveBeenCalledTimes(2);
+  });
+
+  it('chốt ABANDONED + TIMEOUT và vẫn ném BadRequestException khi hết giờ nhưng < 8 câu (Issue #22 / STU_011)', async () => {
+    const startedAt = new Date(Date.now() - 45 * 60 * 1000);
+    const responses = Array.from({ length: 3 }, (_, index) => ({
+      thetaAfter: -0.1,
+      seAfter: 0.6,
+      answeredAt: new Date(startedAt.getTime() + index * 1000),
+    }));
+
+    const inProgressSession = {
+      id: 'session-1',
+      studentId: 'student-1',
+      status: SessionStatus.IN_PROGRESS,
+      thetaFinal: null,
+      seFinal: null,
+      startedAt,
+      completedAt: null,
+      expiresAt: new Date(Date.now() - 1000),
+      stoppingReason: null,
+      responses,
+    };
+    const abandonedSession = {
+      ...inProgressSession,
+      status: SessionStatus.ABANDONED,
+      completedAt: new Date(),
+      stoppingReason: StoppingReason.TIMEOUT,
+    };
+
+    prisma.testSession.findUnique
+      .mockResolvedValueOnce(inProgressSession)
+      .mockResolvedValueOnce(abandonedSession);
+
+    const useCaseWithCleanup = new GetSessionResultUseCase(
+      prisma,
+      cleanupService,
+    );
+
+    await expect(
+      useCaseWithCleanup.execute('session-1', 'student-1', UserRole.STUDENT),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(prisma.testSession.update).toHaveBeenCalledWith({
+      where: { id: 'session-1' },
+      data: expect.objectContaining({
+        status: SessionStatus.ABANDONED,
+        stoppingReason: StoppingReason.TIMEOUT,
+      }),
+    });
+    expect(computeResult.execute).not.toHaveBeenCalled();
+    expect(prisma.languageProfile.findUnique).not.toHaveBeenCalled();
   });
 });

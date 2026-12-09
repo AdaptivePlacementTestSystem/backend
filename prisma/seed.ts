@@ -332,8 +332,13 @@ async function main() {
         { skill: 'GRAMMAR', questionsCount: 7, correctCount: 6, scorePercent: 86 },
       ],
       errorPatterns: [
-        { topic: 'past_simple', severity: 'MEDIUM', count: 1 },
-        { topic: 'sustainable_vocab', severity: 'LOW', count: 1 },
+        { topic: 'past_simple', skill: 'GRAMMAR', severity: 'MEDIUM', count: 1 },
+        {
+          topic: 'sustainable_vocab',
+          skill: 'VOCABULARY',
+          severity: 'LOW',
+          count: 1,
+        },
       ],
       testMetadata: {
         itemsAdministered: 14,

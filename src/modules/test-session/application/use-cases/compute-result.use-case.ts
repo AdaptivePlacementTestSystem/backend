@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { StoppingReason } from '../../domain/entities/test-session.entity';
 import { CEFRLevel, CEFRConfidence } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -78,7 +79,7 @@ export class ComputeResultUseCase {
       if (!topicStats[topicTag]) {
         topicStats[topicTag] = {
           topicTag,
-          skill: skill ?? 'GRAMMAR',
+          skill: resolveErrorPatternSkill(topicTag, skill),
           total: 0,
           correct: 0,
         };
