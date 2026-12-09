@@ -28,4 +28,35 @@ describe('quyền xem câu của GV', () => {
     const access = new TeacherItemAccess({ item: { findMany } } as never);
     await expect(access.assertAllowed('me', 'not-mine')).rejects.toThrow();
   });
+
+  it('cho phép GV đọc chi tiết câu nghi trùng gắn trên câu được phân công', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'own-a' }]);
+    const findFirst = vi.fn().mockResolvedValue({ id: 'check-1' });
+    const access = new TeacherItemAccess({
+      item: { findMany },
+      itemCheckResult: { findFirst },
+    } as never);
+    await expect(
+      access.assertAllowed('me', 'dup-item-1'),
+    ).resolves.toBeUndefined();
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        itemId: { in: ['own-a'] },
+        suspectedDuplicateId: 'dup-item-1',
+      },
+      select: { id: true },
+    });
+  });
+
+  it('vẫn chặn câu không phải nghi trùng của câu được phân công', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'own-a' }]);
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const access = new TeacherItemAccess({
+      item: { findMany },
+      itemCheckResult: { findFirst },
+    } as never);
+    await expect(
+      access.assertAllowed('me', 'unrelated-item'),
+    ).rejects.toThrow();
+  });
 });

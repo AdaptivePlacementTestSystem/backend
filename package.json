@@ -33,6 +33,9 @@
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
+  "overrides": {
+    "unzipper": "^0.12.5"
+  },
   "dependencies": {
     "@apt/shared-types": "git+https://github.com/AdaptivePlacementTestSystem/shared-types.git#v3.1.0",
     "@nestjs/common": "^12.0.1",
