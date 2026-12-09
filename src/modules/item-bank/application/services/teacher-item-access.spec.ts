@@ -36,7 +36,9 @@ describe('quyền xem câu của GV', () => {
       item: { findMany },
       itemCheckResult: { findFirst },
     } as never);
-    await expect(access.assertAllowed('me', 'dup-item-1')).resolves.toBeUndefined();
+    await expect(
+      access.assertAllowed('me', 'dup-item-1'),
+    ).resolves.toBeUndefined();
     expect(findFirst).toHaveBeenCalledWith({
       where: {
         itemId: { in: ['own-a'] },
@@ -53,6 +55,8 @@ describe('quyền xem câu của GV', () => {
       item: { findMany },
       itemCheckResult: { findFirst },
     } as never);
-    await expect(access.assertAllowed('me', 'unrelated-item')).rejects.toThrow();
+    await expect(
+      access.assertAllowed('me', 'unrelated-item'),
+    ).rejects.toThrow();
   });
 });
