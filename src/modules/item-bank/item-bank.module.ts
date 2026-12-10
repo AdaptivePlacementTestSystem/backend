@@ -15,6 +15,8 @@ import { GetBatchItemsForConfirmUseCase } from './application/use-cases/review/g
 import { ConfirmItemUseCase } from './application/use-cases/review/confirm-item.use-case';
 import { ConfirmAllItemsUseCase } from './application/use-cases/review/confirm-all-items.use-case';
 import { PrismaItemRepository } from './infrastructure/persistence/prisma-item.repository';
+import { PgTrgmDuplicateDetector } from './infrastructure/duplicate-detection/pg-trgm-duplicate-detector';
+import { ITEM_DUPLICATE_DETECTOR } from './domain/item-duplicate-detector.interface';
 import { AiExplainerModule } from '../ai-explainer/ai-explainer.module';
 
 @Module({
@@ -37,6 +39,10 @@ import { AiExplainerModule } from '../ai-explainer/ai-explainer.module';
     {
       provide: 'IItemRepository',
       useClass: PrismaItemRepository,
+    },
+    {
+      provide: ITEM_DUPLICATE_DETECTOR,
+      useClass: PgTrgmDuplicateDetector,
     },
   ],
   exports: [

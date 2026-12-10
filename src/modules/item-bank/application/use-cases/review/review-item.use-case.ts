@@ -5,6 +5,8 @@ import {
   BadRequestException,
   ConflictException,
   UnprocessableEntityException,
+  Optional,
+  Inject,
 } from '@nestjs/common';
 import { PrismaService } from '../../../../../shared/prisma/prisma.service';
 import {
@@ -17,10 +19,21 @@ import {
   finalizeBatchIfNoPending,
   lockAndAssertBatchInReview,
 } from './batch-review-helper';
+import { classifySimilarity } from '../../../../item-generation/domain/text-similarity';
+import { readT2Thresholds } from '../../../../item-generation/domain/duplicate-config';
+import {
+  ITEM_DUPLICATE_DETECTOR,
+  ItemDuplicateDetector,
+} from '../../../domain/item-duplicate-detector.interface';
 
 @Injectable()
 export class ReviewItemUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(ITEM_DUPLICATE_DETECTOR)
+    private readonly duplicateDetector?: ItemDuplicateDetector,
+  ) {}
 
   async execute(
     teacherId: string,
@@ -91,6 +104,25 @@ export class ReviewItemUseCase {
               'Câu hỏi sau khi sửa bị trùng lặp với câu hỏi khác trong ngân hàng. Không thể duyệt.',
           });
         }
+      }
+
+      // T2 sau T1: gần trùng mức HARD chặn duyệt; SOFT chỉ cảnh báo (R20, DG-04).
+      const duplicateMatch = this.duplicateDetector
+        ? await this.duplicateDetector.findNearest(item.content, itemId)
+        : null;
+      if (
+        duplicateMatch &&
+        classifySimilarity(duplicateMatch.score, readT2Thresholds()) === 'HARD'
+      ) {
+        throw new UnprocessableEntityException({
+          code: ErrorCode.DUPLICATE_AFTER_EDIT,
+          message:
+            'Câu hỏi sau khi sửa gần trùng với câu hỏi khác trong ngân hàng. Không thể duyệt.',
+          details: {
+            matchedItemId: duplicateMatch.id,
+            similarity: duplicateMatch.score,
+          },
+        });
       }
 
       const opts = item.options as Record<string, string> | null;

@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { ErrorCode } from '@apt/shared-types';
+import { formatCefrLabel } from '../../../../shared/utils/cefr-label.util';
+import { LATEST_PROFILE_PER_STUDENT } from '../queries/latest-profile.query';
 
 export interface ExportCsvResult {
   filename: string;
@@ -65,6 +67,7 @@ export class ExportCsvUseCase {
     if (type === 'distribution') {
       const profiles = await this.prisma.languageProfile.findMany({
         where,
+        ...LATEST_PROFILE_PER_STUDENT,
         select: { cefrLevel: true },
       });
 
@@ -86,7 +89,7 @@ export class ExportCsvUseCase {
       const rows = Object.entries(counts).map(([level, count]) => {
         const pct =
           total > 0 ? ((count / total) * 100).toFixed(1) + '%' : '0.0%';
-        const levelName = level === 'C1_PLUS' ? 'C1+' : level;
+        const levelName = formatCefrLabel(level);
         return `${sanitizeCsv(levelName)},${count},${pct}`;
       });
 
@@ -99,6 +102,7 @@ export class ExportCsvUseCase {
     // Default: 'profiles'
     const profiles = await this.prisma.languageProfile.findMany({
       where,
+      ...LATEST_PROFILE_PER_STUDENT,
       include: {
         student: {
           include: {
@@ -106,7 +110,6 @@ export class ExportCsvUseCase {
           },
         },
       },
-      orderBy: { completedAt: 'desc' },
     });
 
     const header =
@@ -123,7 +126,7 @@ export class ExportCsvUseCase {
       const code = sanitizeCsv(p.student?.studentProfile?.studentCode || 'N/A');
       const name = sanitizeCsv(p.student?.fullName || '');
       const email = sanitizeCsv(p.student?.email || '');
-      const cefr = sanitizeCsv(p.cefrLevel === 'C1_PLUS' ? 'C1+' : p.cefrLevel);
+      const cefr = sanitizeCsv(formatCefrLabel(p.cefrLevel));
       const theta = p.theta.toFixed(2);
       const se = p.standardError.toFixed(2);
       const date = p.completedAt.toISOString();

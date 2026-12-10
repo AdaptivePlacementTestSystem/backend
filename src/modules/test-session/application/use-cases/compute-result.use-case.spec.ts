@@ -206,6 +206,121 @@ describe('ComputeResultUseCase', () => {
     );
   });
 
+  it('ghi testMetadata đầy đủ trường SRS VII (duration, theta_init, quadrature, prior, item_bank_version)', async () => {
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-meta',
+      studentId: 'student-meta',
+      startedAt: new Date('2026-12-10T10:00:00Z'),
+      completedAt: new Date('2026-12-10T10:10:30Z'),
+      responses: [{ isCorrect: true, item: { skill: 'VOCABULARY' } }],
+    });
+
+    await useCase.execute(
+      'session-meta',
+      0.5,
+      0.3,
+      StoppingReason.SE_THRESHOLD,
+    );
+
+    expect(prisma.languageProfile.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          testMetadata: expect.objectContaining({
+            itemsAdministered: 1,
+            algorithm: 'CAT-Rasch-1PL',
+            thetaFinal: 0.5,
+            seFinal: 0.3,
+            stoppingReason: StoppingReason.SE_THRESHOLD,
+            test_duration_seconds: 630,
+            theta_init: -0.5,
+            quadrature_points: 41,
+            prior: 'N(0,1)',
+            item_bank_version: '1.0.0',
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('đọc theta_init, quadrature_points, prior và item_bank_version từ ConfigService', async () => {
+    const customConfig = {
+      get: vi.fn((key: string) => {
+        const map: Record<string, string | number> = {
+          'cat.seThreshold': 0.45,
+          'cat.seMediumThreshold': 0.6,
+          'cat.outlierThetaMin': -2.5,
+          'cat.outlierThetaMax': 1.5,
+          'cat.thetaInit': 0.25,
+          'cat.quadraturePoints': 61,
+          'cat.priorMean': 0.5,
+          'cat.priorVariance': 2,
+          'eduz.itemBankVersion': '3.0.0',
+        };
+        return map[key];
+      }),
+    };
+    const customUseCase = new ComputeResultUseCase(
+      sessionRepository,
+      prisma,
+      customConfig as any,
+    );
+
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-meta-2',
+      studentId: 'student-meta',
+      responses: [],
+    });
+
+    await customUseCase.execute(
+      'session-meta-2',
+      0.2,
+      0.3,
+      StoppingReason.TIMEOUT,
+    );
+
+    expect(prisma.languageProfile.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          testMetadata: expect.objectContaining({
+            theta_init: 0.25,
+            quadrature_points: 61,
+            prior: 'N(0.5,2)',
+            item_bank_version: '3.0.0',
+            // Thiếu mốc thời gian -> 0 giây, không âm.
+            test_duration_seconds: 0,
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('clamp test_duration_seconds >= 0 khi completedAt sớm hơn startedAt', async () => {
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-meta-3',
+      studentId: 'student-meta',
+      startedAt: new Date('2026-12-10T10:10:00Z'),
+      completedAt: new Date('2026-12-10T10:00:00Z'),
+      responses: [],
+    });
+
+    await useCase.execute(
+      'session-meta-3',
+      0,
+      0.3,
+      StoppingReason.SE_THRESHOLD,
+    );
+
+    expect(prisma.languageProfile.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          testMetadata: expect.objectContaining({
+            test_duration_seconds: 0,
+          }),
+        }),
+      }),
+    );
+  });
+
   it('cập nhật LanguageProfile hiện có và ánh xạ đủ các mức CEFR + khuyến nghị', async () => {
     prisma.languageProfile.findUnique.mockResolvedValue({ id: 'profile-1' });
     prisma.testSession.findUnique.mockResolvedValue({

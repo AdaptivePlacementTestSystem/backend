@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Param,
+  ParseUUIDPipe,
   Body,
   UseGuards,
 } from '@nestjs/common';
@@ -75,7 +76,7 @@ export class TeacherReviewController {
   @ApiOkResponse({ type: BatchItemsResponseDto })
   @Roles(UserRole.TEACHER)
   async getBatchItemsForReview(
-    @Param('batchId') batchId: string,
+    @Param('batchId', ParseUUIDPipe) batchId: string,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.getBatchItemsForReviewUseCase.execute(user.sub, batchId);
@@ -98,7 +99,7 @@ export class TeacherReviewController {
   @ApiOkResponse({ type: BatchItemsResponseDto })
   @Roles(UserRole.TEACHER)
   async getBatchItemsForConfirm(
-    @Param('batchId') batchId: string,
+    @Param('batchId', ParseUUIDPipe) batchId: string,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.getBatchItemsForConfirmUseCase.execute(user.sub, batchId);
@@ -112,7 +113,7 @@ export class TeacherReviewController {
   @ApiCreatedResponse({ type: ConfirmAllResultDto })
   @Roles(UserRole.TEACHER)
   async confirmAllRemaining(
-    @Param('batchId') batchId: string,
+    @Param('batchId', ParseUUIDPipe) batchId: string,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.confirmAllItemsUseCase.execute(user.sub, batchId);
@@ -124,7 +125,7 @@ export class TeacherReviewController {
   @ApiOkResponse({ type: ReviewItemDetailDto })
   @Roles(UserRole.TEACHER)
   async editItem(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: EditItemDto,
     @CurrentUser() user: JwtPayload,
   ) {
@@ -137,7 +138,7 @@ export class TeacherReviewController {
   @ApiCreatedResponse({ type: ReviewActionResultDto })
   @Roles(UserRole.TEACHER)
   async approveItem(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewCommentDto,
     @CurrentUser() user: JwtPayload,
   ) {
@@ -157,7 +158,7 @@ export class TeacherReviewController {
   @ApiCreatedResponse({ type: ReviewActionResultDto })
   @Roles(UserRole.TEACHER)
   async rejectItem(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RequiredReviewCommentDto,
     @CurrentUser() user: JwtPayload,
   ) {
@@ -170,7 +171,7 @@ export class TeacherReviewController {
   @ApiCreatedResponse({ type: ReviewActionResultDto })
   @Roles(UserRole.TEACHER)
   async confirmItem(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewCommentDto,
     @CurrentUser() user: JwtPayload,
   ) {
@@ -190,7 +191,7 @@ export class TeacherReviewController {
   @ApiCreatedResponse({ type: ReviewActionResultDto })
   @Roles(UserRole.TEACHER)
   async removeItem(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RequiredReviewCommentDto,
     @CurrentUser() user: JwtPayload,
   ) {

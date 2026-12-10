@@ -5714,6 +5714,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5799,6 +5800,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5884,6 +5886,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -6060,23 +6063,24 @@
         "operationId": "ReportingController_exportCsv",
         "parameters": [
           {
-            "name": "type",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "profiles",
-                "distribution"
-              ],
-              "type": "string"
-            }
-          },
-          {
             "name": "examRoundId",
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "profiles",
+                "distribution"
+              ]
             }
           }
         ],
@@ -11104,6 +11108,32 @@
           "updatedAt"
         ]
       },
+      "EduZSkillProfileDto": {
+        "type": "object",
+        "properties": {
+          "score_percent": {
+            "type": "number"
+          },
+          "cefr_estimate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Luôn null: Rasch 1PL chỉ có một θ chung, không suy ra CEFR theo kỹ năng (Q-05b).",
+            "example": null
+          },
+          "items_administered": {
+            "type": "number"
+          },
+          "correct_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "score_percent",
+          "cefr_estimate",
+          "items_administered",
+          "correct_count"
+        ]
+      },
       "ProfileStudentInfoDto": {
         "type": "object",
         "properties": {
@@ -11309,7 +11339,7 @@
           "history"
         ]
       },
-      "EduZOverallDto": {
+      "EduZAbilityEstimateDto": {
         "type": "object",
         "properties": {
           "theta": {
@@ -11319,34 +11349,94 @@
             "type": "number"
           },
           "confidence_interval_95": {
+            "minItems": 2,
+            "maxItems": 2,
             "type": "array",
             "items": {
               "type": "number"
             }
-          },
-          "cefr_level": {
-            "type": "string"
-          },
-          "cefr_confidence": {
-            "type": "string"
-          },
-          "boundary_effect": {
-            "type": "boolean"
           }
         },
         "required": [
           "theta",
           "standard_error",
-          "confidence_interval_95",
-          "cefr_level",
-          "cefr_confidence",
-          "boundary_effect"
+          "confidence_interval_95"
+        ]
+      },
+      "EduZErrorPatternDto": {
+        "type": "object",
+        "properties": {
+          "topic_tag": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "items_attempted": {
+            "type": "number"
+          },
+          "correct_count": {
+            "type": "number"
+          },
+          "accuracy_rate": {
+            "type": "number"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_tag",
+          "skill",
+          "items_attempted",
+          "correct_count",
+          "accuracy_rate",
+          "severity"
+        ]
+      },
+      "EduZTestMetadataDto": {
+        "type": "object",
+        "properties": {
+          "items_administered": {
+            "type": "number"
+          },
+          "test_duration_seconds": {
+            "type": "number"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "theta_init": {
+            "type": "number"
+          },
+          "quadrature_points": {
+            "type": "number"
+          },
+          "prior": {
+            "type": "string"
+          },
+          "item_bank_version": {
+            "type": "string"
+          },
+          "stopping_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items_administered",
+          "test_duration_seconds",
+          "algorithm",
+          "theta_init",
+          "quadrature_points",
+          "prior",
+          "item_bank_version",
+          "stopping_reason"
         ]
       },
       "EduZProfileResponseDto": {
         "type": "object",
         "properties": {
-          "schema_version": {
+          "$schema": {
             "type": "string"
           },
           "student_id": {
@@ -11359,16 +11449,29 @@
             "type": "string",
             "format": "date-time"
           },
-          "overall": {
-            "$ref": "#/components/schemas/EduZOverallDto"
+          "ability_estimate": {
+            "$ref": "#/components/schemas/EduZAbilityEstimateDto"
           },
-          "skills": {
-            "type": "array",
-            "items": {}
+          "cefr_level": {
+            "type": "string"
+          },
+          "cefr_confidence": {
+            "type": "string"
+          },
+          "boundary_effect": {
+            "type": "boolean"
+          },
+          "skill_profiles": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EduZSkillProfileDto"
+            }
           },
           "error_patterns": {
             "type": "array",
-            "items": {}
+            "items": {
+              "$ref": "#/components/schemas/EduZErrorPatternDto"
+            }
           },
           "ai_recommendations": {
             "type": "array",
@@ -11376,21 +11479,23 @@
               "type": "string"
             }
           },
-          "metadata": {
-            "type": "object",
-            "additionalProperties": true
+          "test_metadata": {
+            "$ref": "#/components/schemas/EduZTestMetadataDto"
           }
         },
         "required": [
-          "schema_version",
+          "$schema",
           "student_id",
           "test_session_id",
           "completed_at",
-          "overall",
-          "skills",
+          "ability_estimate",
+          "cefr_level",
+          "cefr_confidence",
+          "boundary_effect",
+          "skill_profiles",
           "error_patterns",
           "ai_recommendations",
-          "metadata"
+          "test_metadata"
         ]
       },
       "OpenRoundSummaryDto": {

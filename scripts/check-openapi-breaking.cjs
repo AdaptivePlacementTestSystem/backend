@@ -184,6 +184,8 @@ const ALLOWLIST_PREFIXES = [
   'GET /api/v1/reports/error-patterns response 200',
   // Wave 2 (Q-01 PA-B, SRS 15.3 & 9b.11): removed item-leak endpoint; FE synchronized in PR #20.
   'GET /api/v1/explanations/items/{itemId}: operation removed',
+  // Wave 3 (Q-05 PA-A, SRS VII Schema v1): upgraded EduZ export payload; FE synchronized in Wave 3 PR.
+  'GET /api/v1/placement-profiles/{studentCode}/eduz-export response 200.',
 ];
 
 if (require.main === module) {

@@ -65,6 +65,20 @@ export class ComputeResultUseCase {
     const ci95Lower = parseFloat((thetaFinal - 1.96 * seFinal).toFixed(4));
     const ci95Upper = parseFloat((thetaFinal + 1.96 * seFinal).toFixed(4));
 
+    // Tham số CAT/ngân hàng câu hỏi công bố trong test_metadata (SRS VII, Q-05c).
+    const thetaInit = this.configService?.get<number>('cat.thetaInit') ?? -0.5;
+    const quadraturePoints =
+      this.configService?.get<number>('cat.quadraturePoints') ?? 41;
+    const priorMean = this.configService?.get<number>('cat.priorMean') ?? 0;
+    const priorVariance =
+      this.configService?.get<number>('cat.priorVariance') ?? 1;
+    const itemBankVersion =
+      this.configService?.get<string>('eduz.itemBankVersion') ?? '1.0.0';
+    const testDurationSeconds = this.computeDurationSeconds(
+      session.startedAt,
+      session.completedAt,
+    );
+
     // Thống kê theo kỹ năng: Vocabulary & Grammar
     let vocabTotal = 0;
     let vocabCorrect = 0;
@@ -190,6 +204,12 @@ export class ComputeResultUseCase {
         thetaFinal,
         seFinal,
         stoppingReason,
+        // SRS VII v1 — snake_case, tính từ startedAt/completedAt của phiên (>= 0).
+        test_duration_seconds: testDurationSeconds,
+        theta_init: thetaInit,
+        quadrature_points: quadraturePoints,
+        prior: `N(${priorMean},${priorVariance})`,
+        item_bank_version: itemBankVersion,
       },
       aiRecommendations,
     };
@@ -207,6 +227,22 @@ export class ComputeResultUseCase {
         },
       });
     }
+  }
+
+  /**
+   * Thời lượng làm bài (giây) từ `startedAt` → `completedAt`; clamp >= 0 và
+   * trả 0 khi phiên chưa có mốc bắt đầu (dữ liệu test/legacy).
+   */
+  private computeDurationSeconds(
+    startedAt?: Date | null,
+    completedAt?: Date | null,
+  ): number {
+    if (!startedAt) return 0;
+    const end = completedAt ?? new Date();
+    const seconds = Math.floor(
+      (end.getTime() - new Date(startedAt).getTime()) / 1000,
+    );
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   }
 
   private mapThetaToCEFR(theta: number): CEFRLevel {
