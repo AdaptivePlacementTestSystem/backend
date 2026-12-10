@@ -33,6 +33,13 @@ describe('GenerateClassReportUseCase', () => {
     expect(result.cefrDistribution.B1).toBe(2);
     expect(result.cefrDistribution.A1).toBe(0);
     expect(result.averageTheta).toBe(0.2);
+    // 1 hồ sơ mới nhất mỗi SV (Q-06a) — không đếm trùng lần thi.
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
+    );
   });
 
   it('lọc theo examRoundId: kiểm tra kỳ thi và chỉ lọc profile của kỳ đó', async () => {
@@ -51,6 +58,14 @@ describe('GenerateClassReportUseCase', () => {
     expect(result.totalStudents).toBe(1);
     expect(result.cefrDistribution.B2).toBe(1);
     expect(result.averageTheta).toBe(1.2);
+    // Lọc theo kỳ vẫn áp dedup theo SV.
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { testSession: { examRoundId: 'round-1' } },
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
+    );
   });
 
   it('examRoundId không tồn tại: ném NotFoundException (404)', async () => {

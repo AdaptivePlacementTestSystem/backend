@@ -63,6 +63,64 @@ describe('ExportCsvUseCase', () => {
     expect(content).toContain('A2,1,33.3%');
   });
 
+  it('distribution: format PRE_A1 thành Pre-A1, C1_PLUS thành C1+ và áp dedup theo SV', async () => {
+    prisma.languageProfile.findMany.mockResolvedValue([
+      { cefrLevel: 'PRE_A1' },
+      { cefrLevel: 'C1_PLUS' },
+    ]);
+
+    const { content } = await useCase.execute(undefined, 'distribution');
+
+    expect(content).toContain('Pre-A1,1,50.0%');
+    expect(content).toContain('C1+,1,50.0%');
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
+    );
+  });
+
+  it('profiles: format PRE_A1/C1_PLUS và áp dedup theo SV', async () => {
+    prisma.languageProfile.findMany.mockResolvedValue([
+      {
+        studentId: 'st-pre',
+        student: {
+          fullName: 'SV Pre A1',
+          email: 'pre@test.com',
+          studentProfile: { studentCode: 'SV0001' },
+        },
+        cefrLevel: 'PRE_A1',
+        theta: -2.4,
+        standardError: 0.4,
+        completedAt: new Date('2026-12-01T10:00:00Z'),
+      },
+      {
+        studentId: 'st-c1',
+        student: {
+          fullName: 'SV C1',
+          email: 'c1@test.com',
+          studentProfile: { studentCode: 'SV0002' },
+        },
+        cefrLevel: 'C1_PLUS',
+        theta: 2.4,
+        standardError: 0.25,
+        completedAt: new Date('2026-12-02T10:00:00Z'),
+      },
+    ]);
+
+    const { content } = await useCase.execute(undefined, 'profiles');
+
+    expect(content).toContain(',Pre-A1,');
+    expect(content).toContain(',C1+,');
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
+    );
+  });
+
   it('khi không có dữ liệu: trả về tệp chỉ có dòng tiêu đề', async () => {
     prisma.languageProfile.findMany.mockResolvedValue([]);
 

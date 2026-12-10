@@ -65,6 +65,13 @@ describe('GetClassErrorPatternsUseCase', () => {
 
     // Sắp xếp: past_simple (83%) đứng trước collocation (50%)
     expect(result[0].topicTag).toBe('past_simple');
+    // 1 hồ sơ mới nhất mỗi SV (Q-06a).
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
+    );
   });
 
   it('tính đúng errorRate khi dữ liệu chứa itemsAttempted và correctCount từ luồng tính kết quả thật', async () => {
@@ -126,6 +133,21 @@ describe('GetClassErrorPatternsUseCase', () => {
 
     await expect(useCase.execute('invalid-id')).rejects.toThrow(
       NotFoundException,
+    );
+  });
+
+  it('lọc theo examRoundId hợp lệ: vẫn áp 1 hồ sơ mới nhất mỗi SV', async () => {
+    prisma.examRound.findUnique.mockResolvedValue({ id: 'round-1' });
+    prisma.languageProfile.findMany.mockResolvedValue([]);
+
+    await useCase.execute('round-1');
+
+    expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { testSession: { examRoundId: 'round-1' } },
+        orderBy: { completedAt: 'desc' },
+        distinct: ['studentId'],
+      }),
     );
   });
 

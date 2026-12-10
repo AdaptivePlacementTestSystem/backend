@@ -5714,6 +5714,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5799,6 +5800,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5884,6 +5886,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -6060,23 +6063,24 @@
         "operationId": "ReportingController_exportCsv",
         "parameters": [
           {
-            "name": "type",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "profiles",
-                "distribution"
-              ],
-              "type": "string"
-            }
-          },
-          {
             "name": "examRoundId",
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "profiles",
+                "distribution"
+              ]
             }
           }
         ],
