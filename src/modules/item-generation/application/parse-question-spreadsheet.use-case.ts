@@ -1,8 +1,4 @@
-﻿import {
-  BadRequestException,
-  Injectable,
-  PayloadTooLargeException,
-} from '@nestjs/common';
+﻿import { BadRequestException, Injectable } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { validateXlsxArchive } from '../../../shared/utils/xlsx-archive.util';
 import { validateCandidate } from '../domain/candidate-validation';
