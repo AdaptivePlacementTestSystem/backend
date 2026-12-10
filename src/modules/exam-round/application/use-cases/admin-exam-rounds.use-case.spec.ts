@@ -98,4 +98,109 @@ describe('AdminExamRoundsUseCase', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('addParticipant', () => {
+    const buildTx = (overrides: Record<string, unknown> = {}) => {
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        examRound: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'round-1',
+            status: 'DRAFT',
+            opensAt: new Date('2026-12-20T01:00:00Z'),
+            closesAt: new Date('2026-12-20T03:00:00Z'),
+          }),
+        },
+        studentProfile: {
+          findFirst: vi.fn().mockResolvedValue({
+            userId: 'student-1',
+            studentCode: '22110001',
+            user: { fullName: 'Nguyễn Văn A' },
+          }),
+        },
+        examRoundParticipant: {
+          findUnique: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockResolvedValue({
+            roundId: 'round-1',
+            studentId: 'student-1',
+            note: 'Bổ sung',
+            addedAt: new Date('2026-12-10T10:00:00Z'),
+          }),
+        },
+        ...overrides,
+      };
+      const prisma = {
+        $transaction: vi.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      } as unknown as PrismaService;
+      return { tx, service: new AdminExamRoundsUseCase(prisma) };
+    };
+
+    it('adds a student by studentCode into an editable round', async () => {
+      const { tx, service } = buildTx();
+      const result = await service.addParticipant('round-1', {
+        studentCode: ' 22110001 ',
+        note: ' Bổ sung ',
+      });
+      expect(tx.examRoundParticipant.create).toHaveBeenCalledWith({
+        data: {
+          roundId: 'round-1',
+          studentId: 'student-1',
+          note: 'Bổ sung',
+        },
+      });
+      expect(result).toEqual({
+        studentId: 'student-1',
+        studentCode: '22110001',
+        fullName: 'Nguyễn Văn A',
+        note: 'Bổ sung',
+        addedAt: new Date('2026-12-10T10:00:00Z'),
+      });
+    });
+
+    it('rejects blank studentCode', async () => {
+      const { service } = buildTx();
+      await expect(
+        service.addParticipant('round-1', { studentCode: '   ' }),
+      ).rejects.toThrow('MSSV không được để trống');
+    });
+
+    it('rejects when round is closed', async () => {
+      const { service } = buildTx({
+        examRound: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'round-1',
+            status: 'CLOSED',
+            opensAt: new Date('2026-12-20T01:00:00Z'),
+            closesAt: new Date('2026-12-20T03:00:00Z'),
+          }),
+        },
+      });
+      await expect(
+        service.addParticipant('round-1', { studentCode: '22110001' }),
+      ).rejects.toThrow('Không thể thêm thí sinh vào kỳ đã đóng');
+    });
+
+    it('rejects when studentCode does not match any STUDENT', async () => {
+      const { service } = buildTx({
+        studentProfile: { findFirst: vi.fn().mockResolvedValue(null) },
+      });
+      await expect(
+        service.addParticipant('round-1', { studentCode: '99999999' }),
+      ).rejects.toThrow('Không tìm thấy sinh viên với MSSV này');
+    });
+
+    it('rejects when student is already in the round', async () => {
+      const { service } = buildTx({
+        examRoundParticipant: {
+          findUnique: vi
+            .fn()
+            .mockResolvedValue({ roundId: 'round-1', studentId: 'student-1' }),
+          create: vi.fn(),
+        },
+      });
+      await expect(
+        service.addParticipant('round-1', { studentCode: '22110001' }),
+      ).rejects.toThrow('Sinh viên đã có trong danh sách kỳ thi');
+    });
+  });
 });

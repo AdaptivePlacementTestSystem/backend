@@ -5,14 +5,65 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ExamRoundStatus } from '@apt/shared-types';
+import { ExamRoundStatus, UserRole } from '@apt/shared-types';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { AddParticipantDto } from '../dto/add-participant.dto';
 import { CreateExamRoundDto } from '../dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../dto/update-exam-round.dto';
 
 @Injectable()
 export class AdminExamRoundsUseCase {
   constructor(private readonly prisma: PrismaService) {}
+
+  async addParticipant(roundId: string, dto: AddParticipantDto) {
+    const studentCode = dto.studentCode.trim();
+    if (!studentCode) {
+      throw new BadRequestException('MSSV không được để trống');
+    }
+    const note = dto.note?.trim() || null;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM exam_rounds WHERE id = ${roundId}::uuid FOR UPDATE`;
+      const round = await tx.examRound.findUnique({ where: { id: roundId } });
+      if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
+      if (effectiveStatus(round, new Date()) === ExamRoundStatus.CLOSED) {
+        throw new ConflictException('Không thể thêm thí sinh vào kỳ đã đóng');
+      }
+      const profile = await tx.studentProfile.findFirst({
+        where: {
+          studentCode,
+          user: { role: UserRole.STUDENT },
+        },
+        select: {
+          userId: true,
+          studentCode: true,
+          user: { select: { fullName: true } },
+        },
+      });
+      if (!profile) {
+        throw new NotFoundException('Không tìm thấy sinh viên với MSSV này');
+      }
+      const existing = await tx.examRoundParticipant.findUnique({
+        where: { roundId_studentId: { roundId, studentId: profile.userId } },
+      });
+      if (existing) {
+        throw new ConflictException('Sinh viên đã có trong danh sách kỳ thi');
+      }
+      const created = await tx.examRoundParticipant.create({
+        data: {
+          roundId,
+          studentId: profile.userId,
+          note,
+        },
+      });
+      return {
+        studentId: profile.userId,
+        studentCode: profile.studentCode,
+        fullName: profile.user.fullName,
+        note: created.note,
+        addedAt: created.addedAt,
+      };
+    });
+  }
 
   async removeParticipant(roundId: string, studentId: string) {
     return this.prisma.$transaction(async (tx) => {

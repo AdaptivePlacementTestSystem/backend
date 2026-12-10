@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { ROLES_KEY } from '../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
+import { AddParticipantDto } from '../application/dto/add-participant.dto';
 import { CreateExamRoundDto } from '../application/dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../application/dto/update-exam-round.dto';
 import { ExamRoundController } from './exam-round.controller';
@@ -86,6 +87,33 @@ describe('Admin exam round endpoints', () => {
       { ...valid, code: 'DEMO' },
     ]) {
       await expect(validate(invalid)).rejects.toBeDefined();
+    }
+  });
+  it('restricts addParticipant to ADMIN and validates AddParticipantDto', async () => {
+    expect(
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          ExamRoundController.prototype,
+          'addParticipant',
+        )!.value,
+      ),
+    ).toEqual([UserRole.ADMIN]);
+    const run = (value: unknown) =>
+      pipe.transform(value, { type: 'body', metatype: AddParticipantDto });
+    await expect(
+      run({ studentCode: '22110001', note: 'Bổ sung' }),
+    ).resolves.toBeInstanceOf(AddParticipantDto);
+    await expect(run({ studentCode: '22110001' })).resolves.toBeInstanceOf(
+      AddParticipantDto,
+    );
+    for (const invalid of [
+      { studentCode: '' },
+      { studentCode: 'x'.repeat(51) },
+      { studentCode: '22110001', note: 'x'.repeat(256) },
+      { studentCode: '22110001', extra: true },
+    ]) {
+      await expect(run(invalid)).rejects.toBeDefined();
     }
   });
 });

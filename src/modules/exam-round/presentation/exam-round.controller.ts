@@ -22,6 +22,8 @@ import {
   ApiPropertyOptional,
 } from '@nestjs/swagger';
 import {
+  addParticipantRequest,
+  addParticipantResponse,
   participantsResponse,
   roundRecord,
   roundListRecord,
@@ -36,6 +38,7 @@ import {
 } from '../../../shared/decorators/current-user.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import { AdminExamRoundsUseCase } from '../application/use-cases/admin-exam-rounds.use-case';
+import { AddParticipantDto } from '../application/dto/add-participant.dto';
 import { CreateExamRoundDto } from '../application/dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../application/dto/update-exam-round.dto';
 import { ParticipantsQueryDto } from '../application/dto/participants-query.dto';
@@ -197,6 +200,17 @@ export class ExamRoundController {
     @Query() query: ParticipantsQueryDto,
   ) {
     return this.listRoundParticipantsUseCase.execute(id, query);
+  }
+
+  @Post(':id/participants')
+  @ApiBody({ schema: addParticipantRequest })
+  @ApiCreatedResponse({ schema: addParticipantResponse })
+  @Roles(UserRole.ADMIN)
+  addParticipant(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddParticipantDto,
+  ) {
+    return this.adminExamRoundsUseCase.addParticipant(id, dto);
   }
 
   @Delete(':id/participants/:studentId')
