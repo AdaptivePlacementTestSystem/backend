@@ -111,11 +111,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/explanations/items/{itemId}",
-    "contract": "documented"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/health",
     "contract": "documented"
   },
