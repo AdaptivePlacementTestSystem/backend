@@ -24,9 +24,11 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
   const buildSession = (
     seAfterValues: number[],
     expiresAt: Date = futureExpiry(),
+    status: SessionStatus = SessionStatus.IN_PROGRESS,
   ) => ({
     id: 'session-1',
-    isCompleted: () => false,
+    status,
+    isCompleted: () => status === SessionStatus.COMPLETED,
     expiresAt,
     responses: seAfterValues.map((seAfter, index) => ({
       id: `response-${index + 1}`,
@@ -78,6 +80,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
         correctAnswer: 'A',
         irtB: 1.5,
         skill: Skill.VOCABULARY,
+        status: ItemStatus.FINAL_APPROVED,
       }),
     };
     computeResultUseCase = {
@@ -167,6 +170,8 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       0.519,
       'ITEM_BANK_BOUNDARY',
     );
+    expect(cacheService.setState).not.toHaveBeenCalled();
+    expect(cacheService.deleteState).toHaveBeenCalledWith('session-1');
   });
 
   it('cache miss: tái tạo itemsAdministered từ session.responses + itemId mới (không trùng) và lưu lastSkillPicked = item.skill', async () => {
@@ -181,6 +186,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       correctAnswer: 'B',
       irtB: 0.4,
       skill: Skill.GRAMMAR,
+      status: ItemStatus.FINAL_APPROVED,
     });
 
     const res = await useCase.execute({
@@ -305,6 +311,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       correctAnswer: 'A',
       irtB: 0.3,
       skill: Skill.VOCABULARY,
+      status: ItemStatus.FINAL_APPROVED,
     });
 
     const result = await useCase.execute({
@@ -317,6 +324,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       'session-1',
       StoppingReason.TIMEOUT,
     );
+    expect(cacheService.setState).not.toHaveBeenCalled();
     expect(cacheService.deleteState).toHaveBeenCalledWith('session-1');
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
     expect(result).toMatchObject({
@@ -392,5 +400,78 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
     );
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
     expect(result.sessionStatus).toBe(SessionStatus.ABANDONED);
+  });
+
+  it('từ chối nộp bài trên phiên ABANDONED (kể cả khi cacheState === null)', async () => {
+    sessionRepository.findById.mockResolvedValue(
+      buildSession([0.9], futureExpiry(), SessionStatus.ABANDONED),
+    );
+    cacheService.getState.mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-2',
+        response: 'A',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException('Phiên thi không tồn tại hoặc đã kết thúc'),
+    );
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
+    expect(computeResultUseCase.execute).not.toHaveBeenCalled();
+  });
+
+  it('từ chối nộp nếu item.status === undefined', async () => {
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9]));
+    cacheService.getState.mockResolvedValue(null);
+    itemRepository.findById.mockResolvedValue({
+      id: 'item-no-status',
+      correctAnswer: 'A',
+      irtB: 0.2,
+      skill: Skill.GRAMMAR,
+      status: undefined,
+    });
+
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-no-status',
+        response: 'A',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException('Câu hỏi không hợp lệ cho phiên thi'),
+    );
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
+  });
+
+  it('khi stoppingCheck dừng nhưng computeResultUseCase/abandon lỗi: khôi phục Redis READY_FOR_NEXT và rethrow', async () => {
+    sessionRepository.findById.mockResolvedValue(
+      buildSession([0.9, 0.8, 0.7, 0.64, 0.6, 0.522, 0.52]),
+    );
+    catEngineService.computeEAP.mockReturnValue({
+      theta: 1.7,
+      standardError: 0.519,
+    });
+    computeResultUseCase.execute.mockRejectedValueOnce(new Error('DB failure'));
+
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-8',
+        response: 'A',
+      }),
+    ).rejects.toThrow('DB failure');
+
+    expect(cacheService.setState).toHaveBeenCalledWith(
+      'session-1',
+      expect.objectContaining({
+        state: 'READY_FOR_NEXT',
+        currentItemId: null,
+        theta: 1.7,
+        se: 0.519,
+        lastSkillPicked: Skill.VOCABULARY,
+      }),
+    );
+    expect(cacheService.deleteState).not.toHaveBeenCalled();
   });
 });

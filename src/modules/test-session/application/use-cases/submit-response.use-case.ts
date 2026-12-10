@@ -68,7 +68,7 @@ export class SubmitResponseUseCase {
 
   async execute(dto: SubmitResponseDto): Promise<SubmitResponseResult> {
     const session = await this.sessionRepository.findById(dto.sessionId);
-    if (!session || session.isCompleted()) {
+    if (!session || session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Phiên thi không tồn tại hoặc đã kết thúc');
     }
 
@@ -95,7 +95,7 @@ export class SubmitResponseUseCase {
       throw new NotFoundException('Không tìm thấy câu hỏi tương ứng');
     }
 
-    if (item.status && item.status !== ItemStatus.FINAL_APPROVED) {
+    if (item.status !== ItemStatus.FINAL_APPROVED) {
       throw new BadRequestException('Câu hỏi không hợp lệ cho phiên thi');
     }
 
@@ -145,40 +145,48 @@ export class SubmitResponseUseCase {
     const updatedAdministered = existingAdministered.includes(dto.itemId)
       ? existingAdministered
       : [...existingAdministered, dto.itemId];
-    await this.cacheService.setState(dto.sessionId, {
-      state: 'READY_FOR_NEXT',
+
+    const readyForNextState = {
+      state: 'READY_FOR_NEXT' as const,
       currentItemId: null,
       theta: estimate.theta,
       se: estimate.standardError,
       lastSkillPicked: item.skill,
       itemsAdministered: updatedAdministered,
       lastUpdated: new Date().toISOString(),
-    });
+    };
 
     let sessionStatus = SessionStatus.IN_PROGRESS;
     if (stoppingCheck.shouldStop && stoppingCheck.reason) {
       const minItems =
         this.configService?.get<number>('cat.boundaryMinItems') ?? 8;
-      if (
-        stoppingCheck.reason === StoppingReason.TIMEOUT &&
-        allHistory.length < minItems
-      ) {
-        await this.sessionRepository.abandon(
-          dto.sessionId,
-          StoppingReason.TIMEOUT,
-        );
-        await this.cacheService.deleteState(dto.sessionId);
-        sessionStatus = SessionStatus.ABANDONED;
-      } else {
-        await this.computeResultUseCase.execute(
-          dto.sessionId,
-          estimate.theta,
-          estimate.standardError,
-          stoppingCheck.reason as any,
-        );
-        await this.cacheService.deleteState(dto.sessionId);
-        sessionStatus = SessionStatus.COMPLETED;
+      try {
+        if (
+          stoppingCheck.reason === StoppingReason.TIMEOUT &&
+          allHistory.length < minItems
+        ) {
+          await this.sessionRepository.abandon(
+            dto.sessionId,
+            StoppingReason.TIMEOUT,
+          );
+          await this.cacheService.deleteState(dto.sessionId);
+          sessionStatus = SessionStatus.ABANDONED;
+        } else {
+          await this.computeResultUseCase.execute(
+            dto.sessionId,
+            estimate.theta,
+            estimate.standardError,
+            stoppingCheck.reason as any,
+          );
+          await this.cacheService.deleteState(dto.sessionId);
+          sessionStatus = SessionStatus.COMPLETED;
+        }
+      } catch (error) {
+        await this.cacheService.setState(dto.sessionId, readyForNextState);
+        throw error;
       }
+    } else {
+      await this.cacheService.setState(dto.sessionId, readyForNextState);
     }
 
     return {
