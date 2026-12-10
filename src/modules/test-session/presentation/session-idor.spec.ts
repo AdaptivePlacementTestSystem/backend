@@ -198,15 +198,18 @@ describe('TestSessionController - IDOR & Authorization Security Tests', () => {
 
     it('gắn @Roles(UserRole.STUDENT) cho các endpoint làm bài và xem lại đáp án', () => {
       const proto = TestSessionController.prototype;
-      for (const method of [
-        proto.startSession,
-        proto.getActiveSession,
-        proto.getNextItem,
-        proto.submitResponse,
-        proto.resumeSession,
-        proto.getReview,
-      ]) {
-        expect(Reflect.getMetadata(ROLES_KEY, method)).toEqual([
+      const methodNames = [
+        'startSession',
+        'getActiveSession',
+        'getNextItem',
+        'submitResponse',
+        'resumeSession',
+        'getReview',
+      ] as const;
+      for (const methodName of methodNames) {
+        const descriptor = Object.getOwnPropertyDescriptor(proto, methodName);
+        expect(descriptor).toBeDefined();
+        expect(Reflect.getMetadata(ROLES_KEY, descriptor!.value)).toEqual([
           UserRole.STUDENT,
         ]);
       }
