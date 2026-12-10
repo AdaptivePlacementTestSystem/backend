@@ -221,5 +221,16 @@ describe('PrismaTestSessionRepository', () => {
         stoppingReason: StoppingReason.SE_THRESHOLD,
       }),
     });
+
+    prisma.testSession.update.mockClear();
+    await repository.abandon('sess-2', StoppingReason.TIMEOUT);
+    expect(prisma.testSession.update).toHaveBeenCalledWith({
+      where: { id: 'sess-2' },
+      data: {
+        status: 'ABANDONED',
+        stoppingReason: StoppingReason.TIMEOUT,
+        completedAt: expect.any(Date),
+      },
+    });
   });
 });

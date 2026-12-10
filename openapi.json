@@ -1060,91 +1060,6 @@
         ]
       }
     },
-    "/api/v1/explanations/items/{itemId}": {
-      "get": {
-        "operationId": "AiExplainerController_getExplanation",
-        "parameters": [
-          {
-            "name": "itemId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ItemExplanationResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "AiExplainer"
-        ]
-      }
-    },
     "/api/v1/item-batches/{id}/reassign-confirmer": {
       "post": {
         "operationId": "AssignBatchController_changeConfirmer",
@@ -10491,30 +10406,6 @@
           "role"
         ]
       },
-      "ItemExplanationResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "itemId": {
-            "type": "string"
-          },
-          "content": {
-            "type": "string"
-          },
-          "generatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "itemId",
-          "content",
-          "generatedAt"
-        ]
-      },
       "LoginDto": {
         "type": "object",
         "properties": {
@@ -12291,6 +12182,14 @@
           },
           "sessionId": {
             "type": "string"
+          },
+          "sessionStatus": {
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "COMPLETED",
+              "ABANDONED"
+            ]
           }
         },
         "required": [
@@ -12403,6 +12302,14 @@
           },
           "stoppingReason": {
             "type": "string"
+          },
+          "sessionStatus": {
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "COMPLETED",
+              "ABANDONED"
+            ]
           }
         },
         "required": [

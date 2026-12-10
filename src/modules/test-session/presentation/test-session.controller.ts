@@ -90,6 +90,7 @@ class SubmitSessionResponseDto {
   @ApiProperty({ enum: [true] }) accepted: boolean;
   @ApiProperty() shouldStop: boolean;
   @ApiPropertyOptional() stoppingReason?: string;
+  @ApiPropertyOptional({ enum: SessionStatus }) sessionStatus?: SessionStatus;
 }
 
 class SessionMetaDto {
@@ -119,6 +120,7 @@ class FinishedSessionDto {
   @ApiProperty({ enum: ['finished'] }) kind: string;
   @ApiProperty() reason: string;
   @ApiProperty() sessionId: string;
+  @ApiPropertyOptional({ enum: SessionStatus }) sessionStatus?: SessionStatus;
 }
 
 class ActiveSessionDto {
@@ -264,6 +266,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: session.stoppingReason ?? 'SE_THRESHOLD',
         sessionId: session.id,
+        sessionStatus: session.status,
       };
     }
 
@@ -275,6 +278,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: cleanupResult.stoppingReason ?? 'TIMEOUT',
         sessionId: session.id,
+        sessionStatus: cleanupResult.status,
       };
     }
 
@@ -361,6 +365,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: 'ITEM_BANK_BOUNDARY',
         sessionId: session.id,
+        sessionStatus: SessionStatus.COMPLETED,
       };
     }
 
@@ -407,6 +412,7 @@ export class TestSessionController {
       accepted: true,
       shouldStop: result.shouldStop,
       stoppingReason: result.stoppingReason,
+      sessionStatus: result.sessionStatus,
     };
   }
 

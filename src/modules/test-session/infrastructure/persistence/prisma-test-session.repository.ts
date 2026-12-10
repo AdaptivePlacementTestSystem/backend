@@ -195,4 +195,18 @@ export class PrismaTestSessionRepository {
       },
     });
   }
+
+  async abandon(
+    sessionId: string,
+    stoppingReason: StoppingReason,
+  ): Promise<void> {
+    await this.prisma.testSession.update({
+      where: { id: sessionId },
+      data: {
+        status: SessionStatus.ABANDONED as any,
+        stoppingReason: stoppingReason as any,
+        completedAt: new Date(),
+      },
+    });
+  }
 }
