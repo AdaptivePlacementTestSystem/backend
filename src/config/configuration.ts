@@ -70,6 +70,10 @@ export const configuration = () => ({
     quadraturePoints: parseInt(process.env.CAT_QUADRATURE_POINTS ?? '41', 10), // [-4,+4], bước 0.2
     maxItems: parseInt(process.env.CAT_MAX_ITEMS ?? '25', 10),
     seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.45'), // điều kiện dừng SE < 0.45 (DC-46)
+    // Ngưỡng trên cho CEFRConfidence.MEDIUM (0.45 <= SE < 0.60; SE >= 0.60 -> LOW)
+    seMediumThreshold: parseFloat(
+      process.env.CAT_SE_MEDIUM_THRESHOLD ?? '0.60',
+    ),
     // Outlier Early Stop (ngưỡng năng lực θ sau >= 8 câu, SRS Mục 4.5)
     outlierThetaMin: parseFloat(
       process.env.CAT_OUTLIER_THETA_MIN ??

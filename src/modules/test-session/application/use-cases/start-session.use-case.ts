@@ -120,6 +120,9 @@ export class StartSessionUseCase {
 
     const sessionId = randomUUID();
     const thetaInit = this.configService.get<number>('cat.thetaInit') ?? -0.5;
+    const priorSD = Math.sqrt(
+      this.configService.get<number>('cat.priorVariance') ?? 1.0,
+    );
 
     const session = new TestSessionEntity(
       sessionId,
@@ -140,7 +143,7 @@ export class StartSessionUseCase {
       state: 'READY_FOR_NEXT',
       currentItemId: null,
       theta: thetaInit,
-      se: 1.0,
+      se: priorSD,
       lastSkillPicked: null,
       itemsAdministered: [],
       lastUpdated: new Date().toISOString(),

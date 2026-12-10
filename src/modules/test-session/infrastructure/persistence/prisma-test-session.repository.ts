@@ -14,6 +14,7 @@ import {
 } from '@apt/shared-types';
 import { effectiveStatus } from '../../../exam-round/domain/effective-status';
 import { SessionResponseEntity } from '../../domain/entities/session-response.entity';
+import { Skill } from '../../../item-bank/domain/enums/skill.enum';
 
 @Injectable()
 export class PrismaTestSessionRepository {
@@ -47,6 +48,7 @@ export class PrismaTestSessionRepository {
           r.responseTimeMs,
           r.answeredAt,
           r.item ? r.item.irtB : 0,
+          r.item ? (r.item.skill as Skill) : null,
         ),
     );
 

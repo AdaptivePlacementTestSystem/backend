@@ -60,8 +60,12 @@ export class SessionCleanupService {
     const responseCount = session.responses?.length ?? 0;
     if (responseCount >= minItems) {
       const lastResponse = session.responses[responseCount - 1];
-      const thetaFinal = lastResponse?.thetaAfter ?? -0.5;
-      const seFinal = lastResponse?.seAfter ?? 0.35;
+      const thetaInit = this.configService.get<number>('cat.thetaInit') ?? -0.5;
+      const priorSD = Math.sqrt(
+        this.configService.get<number>('cat.priorVariance') ?? 1.0,
+      );
+      const thetaFinal = lastResponse?.thetaAfter ?? thetaInit;
+      const seFinal = lastResponse?.seAfter ?? priorSD;
 
       await this.computeResultUseCase.execute(
         session.id,

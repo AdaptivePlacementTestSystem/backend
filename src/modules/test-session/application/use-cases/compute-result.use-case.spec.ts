@@ -112,4 +112,147 @@ describe('ComputeResultUseCase', () => {
       }),
     );
   });
+
+  it.each([
+    { se: 0.44, expected: CEFRConfidence.HIGH },
+    { se: 0.45, expected: CEFRConfidence.MEDIUM },
+    { se: 0.59, expected: CEFRConfidence.MEDIUM },
+    { se: 0.6, expected: CEFRConfidence.LOW },
+  ])(
+    'phân loại cefrConfidence mặc định với SE=$se -> $expected',
+    async ({ se, expected }) => {
+      prisma.testSession.findUnique.mockResolvedValue({
+        id: 'session-conf',
+        studentId: 'student-1',
+        responses: [],
+      });
+
+      await useCase.execute(
+        'session-conf',
+        0.2,
+        se,
+        StoppingReason.SE_THRESHOLD,
+      );
+
+      expect(prisma.languageProfile.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            cefrConfidence: expected,
+          }),
+        }),
+      );
+    },
+  );
+
+  it('đọc ngưỡng seThreshold, seMediumThreshold, outlierThetaMin, outlierThetaMax từ ConfigService', async () => {
+    const customConfig = {
+      get: vi.fn((key: string) => {
+        const map: Record<string, number> = {
+          'cat.seThreshold': 0.35,
+          'cat.seMediumThreshold': 0.5,
+          'cat.outlierThetaMax': 2.0,
+          'cat.outlierThetaMin': -2.0,
+        };
+        return map[key];
+      }),
+    };
+    const customUseCase = new ComputeResultUseCase(
+      sessionRepository,
+      prisma,
+      customConfig as any,
+    );
+
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-custom',
+      studentId: 'student-1',
+      responses: [{ isCorrect: true, item: { skill: 'VOCABULARY' } }],
+    });
+
+    // SE = 0.40 >= custom seThreshold 0.35 && < custom seMediumThreshold 0.50 -> MEDIUM
+    // theta = 1.8 <= custom outlierThetaMax 2.0 -> boundaryEffect = false
+    await customUseCase.execute(
+      'session-custom',
+      1.8,
+      0.4,
+      StoppingReason.MAX_ITEMS_REACHED,
+    );
+
+    expect(prisma.languageProfile.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          cefrLevel: CEFRLevel.B2,
+          cefrConfidence: CEFRConfidence.MEDIUM,
+          boundaryEffect: false,
+        }),
+      }),
+    );
+
+    // SE = 0.50 >= 0.50 -> LOW, theta = 2.1 > 2.0 -> boundaryEffect = true, C1_PLUS
+    await customUseCase.execute(
+      'session-custom',
+      2.1,
+      0.5,
+      StoppingReason.ITEM_BANK_BOUNDARY,
+    );
+
+    expect(prisma.languageProfile.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          cefrLevel: CEFRLevel.C1_PLUS,
+          cefrConfidence: CEFRConfidence.LOW,
+          boundaryEffect: true,
+        }),
+      }),
+    );
+  });
+
+  it('cập nhật LanguageProfile hiện có và ánh xạ đủ các mức CEFR + khuyến nghị', async () => {
+    prisma.languageProfile.findUnique.mockResolvedValue({ id: 'profile-1' });
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-upd',
+      studentId: 'student-1',
+      responses: [
+        { isCorrect: false, item: { skill: 'VOCABULARY', topicTag: 'T1' } },
+        { isCorrect: false, item: { skill: 'GRAMMAR', topicTag: 'T2' } },
+      ],
+    });
+
+    await useCase.execute(
+      'session-upd',
+      -2.6,
+      0.7,
+      StoppingReason.ITEM_BANK_BOUNDARY,
+    );
+
+    expect(prisma.languageProfile.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'profile-1' },
+        data: expect.objectContaining({
+          cefrLevel: CEFRLevel.PRE_A1,
+          boundaryEffect: true,
+          cefrConfidence: CEFRConfidence.LOW,
+        }),
+      }),
+    );
+
+    for (const [theta, level] of [
+      [-1.5, CEFRLevel.A1],
+      [-0.5, CEFRLevel.A2],
+      [0.5, CEFRLevel.B1],
+      [1.5, CEFRLevel.B2],
+      [2.5, CEFRLevel.C1_PLUS],
+    ] as const) {
+      await useCase.execute(
+        'session-upd',
+        theta,
+        0.3,
+        StoppingReason.SE_THRESHOLD,
+      );
+      expect(prisma.languageProfile.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ cefrLevel: level }),
+        }),
+      );
+    }
+  });
 });

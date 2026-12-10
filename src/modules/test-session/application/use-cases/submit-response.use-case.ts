@@ -120,15 +120,17 @@ export class SubmitResponseUseCase {
     );
     await this.sessionRepository.recordResponse(responseEntity);
 
-    const updatedAdministered = cacheState
-      ? [...cacheState.itemsAdministered, dto.itemId]
-      : [dto.itemId];
+    const existingAdministered =
+      cacheState?.itemsAdministered ?? session.responses.map((r) => r.itemId);
+    const updatedAdministered = existingAdministered.includes(dto.itemId)
+      ? existingAdministered
+      : [...existingAdministered, dto.itemId];
     await this.cacheService.setState(dto.sessionId, {
       state: 'READY_FOR_NEXT',
       currentItemId: null,
       theta: estimate.theta,
       se: estimate.standardError,
-      lastSkillPicked: cacheState?.lastSkillPicked ?? item.skill,
+      lastSkillPicked: item.skill,
       itemsAdministered: updatedAdministered,
       lastUpdated: new Date().toISOString(),
     });

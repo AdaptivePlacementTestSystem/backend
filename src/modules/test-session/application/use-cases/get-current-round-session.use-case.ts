@@ -81,6 +81,11 @@ export class GetCurrentRoundSessionUseCase {
       include: {
         responses: {
           orderBy: { answeredAt: 'asc' },
+          include: {
+            item: {
+              select: { skill: true },
+            },
+          },
         },
       },
       orderBy: { startedAt: 'desc' },
@@ -133,13 +138,24 @@ export class GetCurrentRoundSessionUseCase {
       const responses = session.responses;
       const lastResponse =
         responses.length > 0 ? responses[responses.length - 1] : null;
+      const thetaInit = this.configService.get<number>('cat.thetaInit') ?? -0.5;
+      const priorVariance =
+        this.configService.get<number>('cat.priorVariance') ?? 1.0;
+      const priorSD = Math.sqrt(priorVariance);
+
+      const lastSkillPicked =
+        (lastResponse as any)?.item?.skill ??
+        (lastResponse
+          ? ((await this.itemRepository.findById(lastResponse.itemId))?.skill ??
+            null)
+          : null);
 
       cacheState = {
         state: 'READY_FOR_NEXT',
         currentItemId: null,
-        theta: lastResponse ? lastResponse.thetaAfter : -0.5,
-        se: lastResponse ? lastResponse.seAfter : 1.0,
-        lastSkillPicked: null,
+        theta: lastResponse ? lastResponse.thetaAfter : thetaInit,
+        se: lastResponse ? lastResponse.seAfter : priorSD,
+        lastSkillPicked,
         itemsAdministered: responses.map((r) => r.itemId),
         lastUpdated: new Date().toISOString(),
       };
