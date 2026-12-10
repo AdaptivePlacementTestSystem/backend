@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ParseUUIDPipe } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { ItemBankController } from './item-bank.controller';
 import { JwtPayload } from '../../../shared/decorators/current-user.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
@@ -53,6 +55,62 @@ describe('ItemBankController', () => {
         expect.objectContaining({
           assignedTeacherId: undefined,
         }),
+      );
+    });
+
+    it('limit mặc định = 10 khi không truyền', async () => {
+      itemServiceMock.listItems.mockResolvedValue({ items: [], total: 0 });
+      await controller.listItems(adminUser);
+      expect(itemServiceMock.listItems).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 10, offset: 0 }),
+      );
+    });
+
+    it.each([
+      ['999', 100],
+      ['500', 100],
+      ['101', 100],
+      ['0', 1],
+      ['-5', 1],
+      ['1', 1],
+      ['100', 100],
+      ['abc', 10],
+      ['', 10],
+    ])('cap limit=%s thành %i', async (limit, expected) => {
+      itemServiceMock.listItems.mockResolvedValue({ items: [], total: 0 });
+
+      await controller.listItems(
+        adminUser,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        '1',
+        limit,
+      );
+
+      expect(itemServiceMock.listItems).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: expected }),
+      );
+    });
+
+    it('offset tính theo limit đã cap (page=2, limit=999 -> offset 100)', async () => {
+      itemServiceMock.listItems.mockResolvedValue({ items: [], total: 0 });
+
+      await controller.listItems(
+        adminUser,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        '2',
+        '999',
+      );
+
+      expect(itemServiceMock.listItems).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 100, offset: 100 }),
       );
     });
   });
@@ -117,6 +175,22 @@ describe('ItemBankController', () => {
       await expect(
         controller.getItem(teacherUser, 'not-found'),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('GET /items/:id gắn ParseUUIDPipe cho tham số id (SRS X)', () => {
+      const metadata =
+        Reflect.getMetadata(
+          ROUTE_ARGS_METADATA,
+          ItemBankController,
+          'getItem',
+        ) ?? {};
+      const idArg = Object.values(metadata).find(
+        (entry: any) => entry.index === 0,
+      ) as any;
+
+      expect(idArg.pipes.some((pipe: any) => pipe === ParseUUIDPipe)).toBe(
+        true,
+      );
     });
   });
 });
