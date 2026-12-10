@@ -20,5 +20,8 @@ export class LanguageProfileEntity {
     public readonly testMetadata: Record<string, any> = {},
     public readonly aiRecommendations: string[] = [],
     public readonly schemaVersion: string = '1.0',
+    /** Mốc bắt đầu/kết thúc phiên thi — dùng để backfill `test_duration_seconds` (SRS VII). */
+    public readonly sessionStartedAt: Date | null = null,
+    public readonly sessionCompletedAt: Date | null = null,
   ) {}
 }

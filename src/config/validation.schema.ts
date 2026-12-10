@@ -102,6 +102,9 @@ export const validationSchema = Joi.object({
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),
+  // Phiên bản ngân hàng câu hỏi trong test_metadata (SRS VII, Q-05c)
+  ITEM_BANK_VERSION: Joi.string().default('1.0.0'),
+  EDUZ_ITEM_BANK_VERSION: Joi.string().optional(),
 
   // Mail / SMTP
   SMTP_HOST: Joi.string().optional(),
