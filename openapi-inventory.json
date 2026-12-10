@@ -55,6 +55,11 @@
     "contract": "documented"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/exam-rounds/{id}/participants",
+    "contract": "documented"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/exam-rounds/{id}/participants/{studentId}",
     "contract": "documented"

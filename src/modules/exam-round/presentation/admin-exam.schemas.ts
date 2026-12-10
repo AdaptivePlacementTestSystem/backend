@@ -102,6 +102,26 @@ export const saveResponse: SchemaObject = {
   required: ['operationId', 'added'],
   properties: { operationId: uuid, added: { type: 'integer' } },
 };
+export const addParticipantRequest: SchemaObject = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['studentCode'],
+  properties: {
+    studentCode: { type: 'string', minLength: 1, maxLength: 50 },
+    note: { type: 'string', maxLength: 255 },
+  },
+};
+export const addParticipantResponse: SchemaObject = {
+  type: 'object',
+  required: ['studentId', 'studentCode', 'fullName', 'note', 'addedAt'],
+  properties: {
+    studentId: uuid,
+    studentCode: { type: 'string' },
+    fullName: { type: 'string' },
+    note: { type: 'string', nullable: true },
+    addedAt: date,
+  },
+};
 const nullableDate: SchemaObject = { ...date, nullable: true };
 export const participantsResponse: SchemaObject = {
   type: 'object',
