@@ -25,7 +25,6 @@ export const validationSchema = Joi.object({
   // JWT — bắt buộc
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('1h'),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
 
   // Rate-limit đăng nhập / quên mật khẩu (DECISIONS_LOG #134, D3)
   RATE_LIMIT_LOGIN_LIMIT: Joi.number().integer().positive().default(5),
