@@ -178,10 +178,12 @@ function breakingChanges(oldDoc, newDoc) {
   return changes;
 }
 
-const WAVE1_ALLOWLIST_PREFIXES = [
+const ALLOWLIST_PREFIXES = [
   'GET /api/v1/items response 200:',
   'GET /api/v1/placement-profiles/{studentCode} response 200.',
   'GET /api/v1/reports/error-patterns response 200',
+  // Wave 2 (Q-01 PA-B, SRS 15.3 & 9b.11): removed item-leak endpoint; FE synchronized in PR #20.
+  'GET /api/v1/explanations/items/{itemId}: operation removed',
 ];
 
 if (require.main === module) {
@@ -192,15 +194,15 @@ if (require.main === module) {
     JSON.parse(fs.readFileSync(process.argv[3], 'utf8')),
   );
   const allowed = changes.filter((change) =>
-    WAVE1_ALLOWLIST_PREFIXES.some((prefix) => change.startsWith(prefix)),
+    ALLOWLIST_PREFIXES.some((prefix) => change.startsWith(prefix)),
   );
   const blocking = changes.filter(
     (change) =>
-      !WAVE1_ALLOWLIST_PREFIXES.some((prefix) => change.startsWith(prefix)),
+      !ALLOWLIST_PREFIXES.some((prefix) => change.startsWith(prefix)),
   );
   if (allowed.length) {
     console.warn(
-      `Allowlisted Wave 1 API changes (FE synchronized):\n${allowed.map((change) => `- ${change}`).join('\n')}`,
+      `Allowlisted synchronized API changes:\n${allowed.map((change) => `- ${change}`).join('\n')}`,
     );
   }
   if (blocking.length) {
