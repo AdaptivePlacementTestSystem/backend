@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ItemStatus } from '@apt/shared-types';
 import { SubmitResponseUseCase } from './submit-response.use-case';
 import { CheckStoppingCriterionUseCase } from '../../../cat-engine/application/use-cases/check-stopping-criterion.use-case';
 import { Skill } from '../../../item-bank/domain/enums/skill.enum';
@@ -201,19 +203,58 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       }),
     );
 
-    // Nếu itemId đã có trong session.responses thì không thêm trùng
+    // Nếu itemId đã có trong session.responses (kể cả khi cache miss) -> từ chối nộp trùng
+    sessionRepository.recordResponse.mockClear();
     sessionRepository.findById.mockResolvedValue(buildSession([0.9, 0.8, 0.7]));
-    await useCase.execute({
-      sessionId: 'session-1',
-      itemId: 'item-3',
-      response: 'B',
-    });
-    expect(cacheService.setState).toHaveBeenLastCalledWith(
-      'session-1',
-      expect.objectContaining({
-        itemsAdministered: ['item-1', 'item-2', 'item-3'],
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-3',
+        response: 'B',
       }),
-    );
+    ).rejects.toThrow('Câu hỏi này đã được nộp trong phiên thi');
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
+  });
+
+  it('P0-4: từ chối nộp khi cacheState ở trạng thái READY_FOR_NEXT', async () => {
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9]));
+    cacheService.getState.mockResolvedValue({
+      state: 'READY_FOR_NEXT',
+      currentItemId: null,
+    });
+
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-2',
+        response: 'A',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
+  });
+
+  it('P0-4: từ chối nộp nếu câu hỏi chưa đạt trạng thái FINAL_APPROVED (ví dụ DRAFT)', async () => {
+    sessionRepository.findById.mockResolvedValue(buildSession([0.9]));
+    cacheService.getState.mockResolvedValue({
+      state: 'WAITING_FOR_ANSWER',
+      currentItemId: 'item-draft',
+    });
+    itemRepository.findById.mockResolvedValue({
+      id: 'item-draft',
+      correctAnswer: 'A',
+      irtB: 0.2,
+      skill: Skill.GRAMMAR,
+      status: ItemStatus.DRAFT,
+    });
+
+    await expect(
+      useCase.execute({
+        sessionId: 'session-1',
+        itemId: 'item-draft',
+        response: 'A',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
   });
 
   it('báo lỗi khi phiên không tồn tại, câu hỏi không khớp WAITING_FOR_ANSWER, hoặc không tìm thấy câu hỏi', async () => {

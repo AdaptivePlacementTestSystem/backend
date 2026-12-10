@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ItemStatus } from '@apt/shared-types';
 import {
   SessionStatus,
   StoppingReason,
@@ -72,19 +73,30 @@ export class SubmitResponseUseCase {
     }
 
     let cacheState = await this.cacheService.getState(dto.sessionId);
-    if (
-      cacheState &&
-      cacheState.state === 'WAITING_FOR_ANSWER' &&
-      cacheState.currentItemId !== dto.itemId
-    ) {
-      throw new BadRequestException(
-        'Câu hỏi nộp không khớp với câu hỏi hiện tại',
-      );
+    if (cacheState) {
+      if (cacheState.state !== 'WAITING_FOR_ANSWER') {
+        throw new BadRequestException(
+          'Phiên thi đang chờ lấy câu hỏi tiếp theo, không thể nộp đáp án lúc này',
+        );
+      }
+      if (cacheState.currentItemId !== dto.itemId) {
+        throw new BadRequestException(
+          'Câu hỏi nộp không khớp với câu hỏi hiện tại',
+        );
+      }
+    }
+
+    if (session.responses.some((r) => r.itemId === dto.itemId)) {
+      throw new BadRequestException('Câu hỏi này đã được nộp trong phiên thi');
     }
 
     const item = await this.itemRepository.findById(dto.itemId);
     if (!item) {
       throw new NotFoundException('Không tìm thấy câu hỏi tương ứng');
+    }
+
+    if (item.status && item.status !== ItemStatus.FINAL_APPROVED) {
+      throw new BadRequestException('Câu hỏi không hợp lệ cho phiên thi');
     }
 
     const isCorrect =
