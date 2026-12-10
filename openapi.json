@@ -12182,6 +12182,14 @@
           },
           "sessionId": {
             "type": "string"
+          },
+          "sessionStatus": {
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "COMPLETED",
+              "ABANDONED"
+            ]
           }
         },
         "required": [
@@ -12294,6 +12302,14 @@
           },
           "stoppingReason": {
             "type": "string"
+          },
+          "sessionStatus": {
+            "type": "string",
+            "enum": [
+              "IN_PROGRESS",
+              "COMPLETED",
+              "ABANDONED"
+            ]
           }
         },
         "required": [

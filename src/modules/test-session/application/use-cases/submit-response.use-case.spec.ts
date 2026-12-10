@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { SubmitResponseUseCase } from './submit-response.use-case';
 import { CheckStoppingCriterionUseCase } from '../../../cat-engine/application/use-cases/check-stopping-criterion.use-case';
 import { Skill } from '../../../item-bank/domain/enums/skill.enum';
+import {
+  SessionStatus,
+  StoppingReason,
+} from '../../domain/entities/test-session.entity';
 
 const futureExpiry = () => new Date(Date.now() + 45 * 60 * 1000);
 
@@ -15,10 +19,13 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
   let computeResultUseCase: any;
   let realCheckStopping: CheckStoppingCriterionUseCase;
 
-  const buildSession = (seAfterValues: number[]) => ({
+  const buildSession = (
+    seAfterValues: number[],
+    expiresAt: Date = futureExpiry(),
+  ) => ({
     id: 'session-1',
     isCompleted: () => false,
-    expiresAt: futureExpiry(),
+    expiresAt,
     responses: seAfterValues.map((seAfter, index) => ({
       id: `response-${index + 1}`,
       sessionId: 'session-1',
@@ -50,10 +57,12 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
     sessionRepository = {
       findById: vi.fn(),
       recordResponse: vi.fn().mockResolvedValue(undefined),
+      abandon: vi.fn().mockResolvedValue(undefined),
     };
     cacheService = {
       getState: vi.fn().mockResolvedValue(null),
       setState: vi.fn().mockResolvedValue(undefined),
+      deleteState: vi.fn().mockResolvedValue(undefined),
     };
     catEngineService = {
       computeEAP: vi.fn(),
@@ -127,6 +136,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
     // |0.52 - 0.555| = 0.035 >= 0.01 -> SE chưa hội tụ
     expect(result.shouldStop).toBe(false);
     expect(result.stoppingReason).toBeUndefined();
+    expect(result.sessionStatus).toBe(SessionStatus.IN_PROGRESS);
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
   });
 
@@ -148,6 +158,7 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
     // |0.519 - 0.52| = 0.001 < 0.01 và |0.52 - 0.522| = 0.002 < 0.01
     expect(result.shouldStop).toBe(true);
     expect(result.stoppingReason).toBe('ITEM_BANK_BOUNDARY');
+    expect(result.sessionStatus).toBe(SessionStatus.COMPLETED);
     expect(computeResultUseCase.execute).toHaveBeenCalledWith(
       'session-1',
       1.7,
@@ -237,5 +248,108 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
         response: 'A',
       }),
     ).rejects.toThrow('Không tìm thấy câu hỏi tương ứng');
+  });
+
+  it('P0-3 (K5): TIMEOUT với 7 câu (< 8) -> gọi abandon, xóa Redis, KHÔNG tính LanguageProfile, trả ABANDONED', async () => {
+    const expired = new Date(Date.now() - 5000);
+    sessionRepository.findById.mockResolvedValue(
+      buildSession([0.9, 0.85, 0.8, 0.75, 0.7, 0.65], expired),
+    );
+    catEngineService.computeEAP.mockReturnValue({
+      theta: 0.3,
+      standardError: 0.6,
+    });
+    itemRepository.findById.mockResolvedValue({
+      id: 'item-7',
+      correctAnswer: 'A',
+      irtB: 0.3,
+      skill: Skill.VOCABULARY,
+    });
+
+    const result = await useCase.execute({
+      sessionId: 'session-1',
+      itemId: 'item-7',
+      response: 'A',
+    });
+
+    expect(sessionRepository.abandon).toHaveBeenCalledWith(
+      'session-1',
+      StoppingReason.TIMEOUT,
+    );
+    expect(cacheService.deleteState).toHaveBeenCalledWith('session-1');
+    expect(computeResultUseCase.execute).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      shouldStop: true,
+      stoppingReason: 'TIMEOUT',
+      sessionStatus: SessionStatus.ABANDONED,
+    });
+  });
+
+  it('P0-3 (K5): TIMEOUT với 8 câu (>= 8) -> gọi computeResultUseCase, xóa Redis, KHÔNG abandon, trả COMPLETED', async () => {
+    const expired = new Date(Date.now() - 5000);
+    sessionRepository.findById.mockResolvedValue(
+      buildSession([0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6], expired),
+    );
+    catEngineService.computeEAP.mockReturnValue({
+      theta: 0.4,
+      standardError: 0.55,
+    });
+
+    const result = await useCase.execute({
+      sessionId: 'session-1',
+      itemId: 'item-8',
+      response: 'A',
+    });
+
+    expect(computeResultUseCase.execute).toHaveBeenCalledWith(
+      'session-1',
+      0.4,
+      0.55,
+      StoppingReason.TIMEOUT,
+    );
+    expect(cacheService.deleteState).toHaveBeenCalledWith('session-1');
+    expect(sessionRepository.abandon).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      shouldStop: true,
+      stoppingReason: 'TIMEOUT',
+      sessionStatus: SessionStatus.COMPLETED,
+    });
+  });
+
+  it('P0-3 (K5): cấu hình cat.boundaryMinItems = 10 với 8 câu khi TIMEOUT -> vẫn ABANDONED (không hardcode 8)', async () => {
+    const customConfig = new ConfigService({
+      cat: {
+        boundaryMinItems: 10,
+      },
+    });
+    const useCaseWithCustomMin = new SubmitResponseUseCase(
+      sessionRepository,
+      cacheService,
+      catEngineService,
+      itemRepository,
+      computeResultUseCase,
+      customConfig,
+    );
+    const expired = new Date(Date.now() - 5000);
+    sessionRepository.findById.mockResolvedValue(
+      buildSession([0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6], expired),
+    );
+    catEngineService.computeEAP.mockReturnValue({
+      theta: 0.4,
+      standardError: 0.55,
+    });
+
+    const result = await useCaseWithCustomMin.execute({
+      sessionId: 'session-1',
+      itemId: 'item-8',
+      response: 'A',
+    });
+
+    expect(sessionRepository.abandon).toHaveBeenCalledWith(
+      'session-1',
+      StoppingReason.TIMEOUT,
+    );
+    expect(computeResultUseCase.execute).not.toHaveBeenCalled();
+    expect(result.sessionStatus).toBe(SessionStatus.ABANDONED);
   });
 });

@@ -3,7 +3,13 @@ import {
   BadRequestException,
   NotFoundException,
   Inject,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  SessionStatus,
+  StoppingReason,
+} from '../../domain/entities/test-session.entity';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { RedisSessionCacheService } from '../../infrastructure/cache/redis-session-cache.service';
 import { CatEngineService } from '../../../cat-engine/application/services/cat-engine.service';
@@ -44,6 +50,7 @@ export interface SubmitResponseResult {
   seAfter: number;
   shouldStop: boolean;
   stoppingReason?: string;
+  sessionStatus: SessionStatus;
 }
 
 @Injectable()
@@ -55,6 +62,7 @@ export class SubmitResponseUseCase {
     @Inject('IItemRepository')
     private readonly itemRepository: IItemRepository,
     private readonly computeResultUseCase: ComputeResultUseCase,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async execute(dto: SubmitResponseDto): Promise<SubmitResponseResult> {
@@ -135,13 +143,30 @@ export class SubmitResponseUseCase {
       lastUpdated: new Date().toISOString(),
     });
 
+    let sessionStatus = SessionStatus.IN_PROGRESS;
     if (stoppingCheck.shouldStop && stoppingCheck.reason) {
-      await this.computeResultUseCase.execute(
-        dto.sessionId,
-        estimate.theta,
-        estimate.standardError,
-        stoppingCheck.reason as any,
-      );
+      const minItems =
+        this.configService?.get<number>('cat.boundaryMinItems') ?? 8;
+      if (
+        stoppingCheck.reason === StoppingReason.TIMEOUT &&
+        allHistory.length < minItems
+      ) {
+        await this.sessionRepository.abandon(
+          dto.sessionId,
+          StoppingReason.TIMEOUT,
+        );
+        await this.cacheService.deleteState(dto.sessionId);
+        sessionStatus = SessionStatus.ABANDONED;
+      } else {
+        await this.computeResultUseCase.execute(
+          dto.sessionId,
+          estimate.theta,
+          estimate.standardError,
+          stoppingCheck.reason as any,
+        );
+        await this.cacheService.deleteState(dto.sessionId);
+        sessionStatus = SessionStatus.COMPLETED;
+      }
     }
 
     return {
@@ -150,6 +175,7 @@ export class SubmitResponseUseCase {
       seAfter: estimate.standardError,
       shouldStop: stoppingCheck.shouldStop,
       stoppingReason: stoppingCheck.reason,
+      sessionStatus,
     };
   }
 }
