@@ -299,6 +299,18 @@ export class EditItemUseCase {
       }
 
       // T2 SOFT: lưu cảnh báo gần trùng để GV B / Admin thấy khi xem lại (R20, DG-04).
+      // Xoá cờ T2 cũ trước khi ghi cờ mới để tránh tích luỹ bản ghi trùng lặp
+      // và để câu đã hết gần trùng (score < 0.65) không còn cảnh báo cũ.
+      if (this.duplicateDetector) {
+        await tx.itemCheckResult.deleteMany({
+          where: {
+            itemId,
+            level: 'SOFT',
+            reasonCodes: { equals: ['DUPLICATE_NEAR_SUSPECT'] },
+          },
+        });
+      }
+
       if (duplicateMatch && duplicateLevel === 'SOFT') {
         await tx.itemCheckResult.create({
           data: {

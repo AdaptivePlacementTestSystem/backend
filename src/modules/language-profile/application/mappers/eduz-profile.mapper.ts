@@ -158,22 +158,34 @@ function mapErrorPatterns(raw: unknown): EduZErrorPatternV1[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((entry): entry is RawRecord => !!entry && typeof entry === 'object')
-    .map((entry) => ({
-      topic_tag: pickString(entry, ['topic_tag', 'topicTag', 'topic'], ''),
-      skill: pickString(entry, ['skill'], '').toLowerCase(),
-      items_attempted: Math.max(
+    .map((entry) => {
+      const itemsAttempted = Math.max(
         0,
         Math.floor(
           pickNumber(entry, ['items_attempted', 'itemsAttempted', 'total'], 0),
         ),
-      ),
-      correct_count: Math.max(
+      );
+      const correctCount = Math.max(
         0,
         Math.floor(pickNumber(entry, ['correct_count', 'correctCount'], 0)),
-      ),
-      accuracy_rate: pickNumber(entry, ['accuracy_rate', 'accuracyRate'], 0),
-      severity: pickString(entry, ['severity'], '').toLowerCase(),
-    }))
+      );
+      const accuracyRate = pickNumber(
+        entry,
+        ['accuracy_rate', 'accuracyRate'],
+        itemsAttempted > 0
+          ? Number((correctCount / itemsAttempted).toFixed(2))
+          : 0,
+      );
+
+      return {
+        topic_tag: pickString(entry, ['topic_tag', 'topicTag', 'topic'], ''),
+        skill: pickString(entry, ['skill'], '').toLowerCase(),
+        items_attempted: itemsAttempted,
+        correct_count: correctCount,
+        accuracy_rate: accuracyRate,
+        severity: pickString(entry, ['severity'], '').toLowerCase(),
+      };
+    })
     .filter((entry) => entry.topic_tag !== '');
 }
 
@@ -183,10 +195,12 @@ function mapTestMetadata(
   defaults: EduZProfileMapperDefaults,
 ): EduZTestMetadataV1 {
   const metadata = asRecord(raw);
+  // Metadata (nếu có) thắng; ngược lại backfill từ lý do dừng của phiên thi
+  // để hồ sơ legacy vẫn xuất đúng `stopping_reason`.
   const stoppingReason = pickString(
     metadata,
     ['stopping_reason', 'stoppingReason'],
-    '',
+    profile.sessionStoppingReason ?? '',
   );
 
   return {

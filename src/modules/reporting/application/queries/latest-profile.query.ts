@@ -9,6 +9,11 @@ import { Prisma } from '@prisma/client';
  * trong SRS (không portable sang DB khác).
  */
 export const LATEST_PROFILE_PER_STUDENT = {
-  orderBy: { completedAt: Prisma.SortOrder.desc },
+  // Tie-breaker `id` để `DISTINCT ON (student_id)` chọn ổn định khi nhiều hồ sơ
+  // cùng `completed_at` (PostgreSQL không đảm bảo thứ tự nếu khoá sắp xếp trùng).
+  orderBy: [
+    { completedAt: Prisma.SortOrder.desc },
+    { id: Prisma.SortOrder.desc },
+  ],
   distinct: [Prisma.LanguageProfileScalarFieldEnum.studentId],
 } satisfies Pick<Prisma.LanguageProfileFindManyArgs, 'orderBy' | 'distinct'>;

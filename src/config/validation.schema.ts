@@ -103,7 +103,9 @@ export const validationSchema = Joi.object({
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),
   // Phiên bản ngân hàng câu hỏi trong test_metadata (SRS VII, Q-05c)
-  ITEM_BANK_VERSION: Joi.string().default('1.0.0'),
+  // Không đặt default ở đây: Joi sẽ ghi giá trị vào process.env trước khi
+  // configuration.ts chạy, khiến EDUZ_ITEM_BANK_VERSION bị bỏ qua.
+  ITEM_BANK_VERSION: Joi.string().optional(),
   EDUZ_ITEM_BANK_VERSION: Joi.string().optional(),
 
   // Mail / SMTP

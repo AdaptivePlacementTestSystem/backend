@@ -19,6 +19,7 @@ describe('ExportForEduZUseCase (SRS VII — JSON Schema v1)', () => {
       testMetadata: Record<string, any>;
       sessionStartedAt: Date | null;
       sessionCompletedAt: Date | null;
+      sessionStoppingReason: string | null;
     }> = {},
   ) {
     return new LanguageProfileEntity(
@@ -70,6 +71,9 @@ describe('ExportForEduZUseCase (SRS VII — JSON Schema v1)', () => {
       overrides.sessionCompletedAt === undefined
         ? new Date('2026-12-10T10:05:00Z')
         : overrides.sessionCompletedAt,
+      overrides.sessionStoppingReason === undefined
+        ? null
+        : overrides.sessionStoppingReason,
     );
   }
 
@@ -213,6 +217,81 @@ describe('ExportForEduZUseCase (SRS VII — JSON Schema v1)', () => {
     });
     expect(payload.error_patterns).toEqual([]);
     expect(payload.test_metadata.test_duration_seconds).toBe(0);
+  });
+
+  it('legacy thiếu testMetadata.stoppingReason: backfill lowercase từ phiên thi', async () => {
+    repository.findLatestByStudentId.mockResolvedValue(
+      makeProfile({
+        testMetadata: {
+          itemsAdministered: 12,
+          algorithm: 'CAT-Rasch-1PL',
+        },
+        sessionStoppingReason: 'SE_THRESHOLD',
+      }),
+    );
+
+    const payload = await useCase.execute('student-uuid-1', 'SV20260001');
+
+    expect(payload.test_metadata.stopping_reason).toBe('se_threshold');
+  });
+
+  it('metadata có stopping_reason: ưu tiên metadata hơn lý do dừng của phiên', async () => {
+    repository.findLatestByStudentId.mockResolvedValue(
+      makeProfile({
+        testMetadata: {
+          itemsAdministered: 12,
+          algorithm: 'CAT-Rasch-1PL',
+          stopping_reason: 'MAX_ITEMS_REACHED',
+        },
+        sessionStoppingReason: 'SE_THRESHOLD',
+      }),
+    );
+
+    const payload = await useCase.execute('student-uuid-1', 'SV20260001');
+
+    expect(payload.test_metadata.stopping_reason).toBe('max_items_reached');
+  });
+
+  it('thiếu accuracy_rate trong error_patterns: tự tính correct/attempted thay vì luôn 0', async () => {
+    repository.findLatestByStudentId.mockResolvedValue(
+      makeProfile({
+        errorPatterns: [
+          {
+            topicTag: 'Past Simple',
+            skill: 'GRAMMAR',
+            itemsAttempted: 4,
+            correctCount: 1,
+          },
+          {
+            topicTag: 'Articles',
+            skill: 'GRAMMAR',
+            itemsAttempted: 0,
+            correctCount: 0,
+          },
+        ],
+      }),
+    );
+
+    const payload = await useCase.execute('student-uuid-1', 'SV20260001');
+
+    expect(payload.error_patterns).toEqual([
+      {
+        topic_tag: 'Past Simple',
+        skill: 'grammar',
+        items_attempted: 4,
+        correct_count: 1,
+        accuracy_rate: 0.25,
+        severity: '',
+      },
+      {
+        topic_tag: 'Articles',
+        skill: 'grammar',
+        items_attempted: 0,
+        correct_count: 0,
+        accuracy_rate: 0,
+        severity: '',
+      },
+    ]);
   });
 
   it('không tìm thấy hồ sơ: ném NotFoundException (404)', async () => {

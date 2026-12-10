@@ -1,4 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
 
 export class AbilityResponseDto {
   @ApiProperty() theta: number;
@@ -67,6 +71,7 @@ export class EduZAbilityEstimateDto {
 export class EduZSkillProfileDto {
   @ApiProperty() score_percent: number;
   @ApiProperty({
+    type: String,
     nullable: true,
     description:
       'Luôn null: Rasch 1PL chỉ có một θ chung, không suy ra CEFR theo kỹ năng (Q-05b).',
@@ -109,7 +114,7 @@ export class EduZProfileResponseDto {
   @ApiProperty() boundary_effect: boolean;
   @ApiProperty({
     type: 'object',
-    additionalProperties: { $ref: '#/components/schemas/EduZSkillProfileDto' },
+    additionalProperties: { $ref: getSchemaPath(EduZSkillProfileDto) },
   })
   skill_profiles: Record<string, EduZSkillProfileDto>;
   @ApiProperty({ type: [EduZErrorPatternDto] })

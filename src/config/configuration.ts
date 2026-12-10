@@ -128,9 +128,11 @@ export const configuration = () => ({
   eduz: {
     apiKey: process.env.EDUZ_API_KEY, // M2M API Key — không phải JWT
     // Phiên bản ngân hàng câu hỏi công bố trong test_metadata (SRS VII, Q-05c).
+    // EDUZ_ITEM_BANK_VERSION được ưu tiên theo tài liệu; ITEM_BANK_VERSION là
+    // tên cũ giữ tương thích ngược.
     itemBankVersion:
-      process.env.ITEM_BANK_VERSION ??
       process.env.EDUZ_ITEM_BANK_VERSION ??
+      process.env.ITEM_BANK_VERSION ??
       '1.0.0',
   },
 

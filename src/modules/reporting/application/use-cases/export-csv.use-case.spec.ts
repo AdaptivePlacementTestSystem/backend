@@ -75,7 +75,7 @@ describe('ExportCsvUseCase', () => {
     expect(content).toContain('C1+,1,50.0%');
     expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        orderBy: { completedAt: 'desc' },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
         distinct: ['studentId'],
       }),
     );
@@ -115,7 +115,7 @@ describe('ExportCsvUseCase', () => {
     expect(content).toContain(',C1+,');
     expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        orderBy: { completedAt: 'desc' },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
         distinct: ['studentId'],
       }),
     );

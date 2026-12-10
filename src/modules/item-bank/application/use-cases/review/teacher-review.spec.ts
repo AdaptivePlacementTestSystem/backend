@@ -57,6 +57,7 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
       },
       itemCheckResult: {
         create: vi.fn(),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
       $transaction: vi.fn(async (cb) => cb(prismaMock)),
     };
@@ -397,6 +398,108 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
           data: expect.objectContaining({ checkpoint: 'C2', level: 'SOFT' }),
         }),
       );
+    });
+
+    it('sửa lại khi T2 xuống < 0.65: xoá cờ SOFT DUPLICATE_NEAR_SUSPECT cũ và không ghi cờ mới', async () => {
+      prismaMock.item.findUnique.mockResolvedValue(
+        baseEditItem({
+          checkResults: [
+            {
+              level: 'SOFT',
+              reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+              suspectedDuplicateId: 'item-dup-old',
+            },
+          ],
+        }),
+      );
+      prismaMock.item.findFirst.mockResolvedValue(null);
+      prismaMock.explanation.findUnique.mockResolvedValue({
+        content: 'Original explanation',
+      });
+      // checkResults đã được dọn -> không còn cảnh báo nào.
+      prismaMock.item.findUniqueOrThrow.mockResolvedValue(updatedEditItem([]));
+      const detector = {
+        findNearest: vi.fn().mockResolvedValue({ id: 'item-dup', score: 0.4 }),
+      };
+
+      const useCase = new EditItemUseCase(prismaMock, detector as any);
+      const result = await useCase.execute('teacher-1', 'item-1', {
+        content: 'Updated stem',
+        options: { A: '10', B: '20', C: '30', D: '40' },
+      });
+
+      // Cờ cũ bị xoá trong cùng transaction.
+      expect(prismaMock.itemCheckResult.deleteMany).toHaveBeenCalledWith({
+        where: {
+          itemId: 'item-1',
+          level: 'SOFT',
+          reasonCodes: { equals: ['DUPLICATE_NEAR_SUSPECT'] },
+        },
+      });
+      // Không còn ở dải SOFT nên không ghi cờ mới.
+      expect(prismaMock.itemCheckResult.create).not.toHaveBeenCalled();
+      expect(result.flags).toEqual([]);
+    });
+
+    it('sửa lại khi vẫn trong dải SOFT: thay cờ cũ bằng đúng 1 cờ mới (không tích luỹ)', async () => {
+      prismaMock.item.findUnique.mockResolvedValue(
+        baseEditItem({
+          checkResults: [
+            {
+              level: 'SOFT',
+              reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+              suspectedDuplicateId: 'item-dup-old',
+            },
+            {
+              level: 'SOFT',
+              reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+              suspectedDuplicateId: 'item-dup-older',
+            },
+          ],
+        }),
+      );
+      prismaMock.item.findFirst.mockResolvedValue(null);
+      prismaMock.explanation.findUnique.mockResolvedValue({
+        content: 'Original explanation',
+      });
+      const freshFlag = {
+        level: 'SOFT',
+        reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+        suspectedDuplicateId: 'item-dup-new',
+      };
+      prismaMock.item.findUniqueOrThrow.mockResolvedValue(
+        updatedEditItem([freshFlag]),
+      );
+      const detector = {
+        findNearest: vi
+          .fn()
+          .mockResolvedValue({ id: 'item-dup-new', score: 0.7 }),
+      };
+
+      const useCase = new EditItemUseCase(prismaMock, detector as any);
+      const result = await useCase.execute('teacher-1', 'item-1', {
+        content: 'Updated stem',
+        options: { A: '10', B: '20', C: '30', D: '40' },
+      });
+
+      expect(prismaMock.itemCheckResult.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prismaMock.itemCheckResult.create).toHaveBeenCalledTimes(1);
+      expect(result.flags).toEqual([freshFlag]);
+    });
+
+    it('không có duplicateDetector: không xoá cờ T2 nào', async () => {
+      prismaMock.item.findUnique.mockResolvedValue(baseEditItem());
+      prismaMock.item.findFirst.mockResolvedValue(null);
+      prismaMock.explanation.findUnique.mockResolvedValue({
+        content: 'Original explanation',
+      });
+      prismaMock.item.findUniqueOrThrow.mockResolvedValue(updatedEditItem([]));
+
+      const useCase = new EditItemUseCase(prismaMock);
+      await useCase.execute('teacher-1', 'item-1', { content: 'Updated stem' });
+
+      expect(prismaMock.itemCheckResult.deleteMany).not.toHaveBeenCalled();
+      expect(prismaMock.itemCheckResult.create).not.toHaveBeenCalled();
     });
 
     const approveItem = (overrides: Record<string, any> = {}) => ({

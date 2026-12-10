@@ -23,5 +23,7 @@ export class LanguageProfileEntity {
     /** Mốc bắt đầu/kết thúc phiên thi — dùng để backfill `test_duration_seconds` (SRS VII). */
     public readonly sessionStartedAt: Date | null = null,
     public readonly sessionCompletedAt: Date | null = null,
+    /** Lý do dừng lưu trên phiên thi — backfill `stopping_reason` cho hồ sơ legacy. */
+    public readonly sessionStoppingReason: string | null = null,
   ) {}
 }

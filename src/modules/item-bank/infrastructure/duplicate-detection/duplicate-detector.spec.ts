@@ -32,6 +32,24 @@ describe('PgTrgmDuplicateDetector (T2)', () => {
     ).resolves.toBeNull();
   });
 
+  it('pg_trgm trả score NULL: bỏ qua kết quả thay vì trả 0/NaN', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 'item-dup', score: null }]);
+
+    await expect(
+      detector.findNearest('Sample content', 'item-1'),
+    ).resolves.toBeNull();
+    expect(prisma.item.findMany).not.toHaveBeenCalled();
+  });
+
+  it("pg_trgm trả score không hữu hạn ('NaN'): bỏ qua kết quả", async () => {
+    prisma.$queryRaw.mockResolvedValue([{ id: 'item-dup', score: 'NaN' }]);
+
+    await expect(
+      detector.findNearest('Sample content', 'item-1'),
+    ).resolves.toBeNull();
+    expect(prisma.item.findMany).not.toHaveBeenCalled();
+  });
+
   it('bỏ qua nội dung rỗng, không truy vấn DB', async () => {
     await expect(detector.findNearest('   ', 'item-1')).resolves.toBeNull();
     expect(prisma.$queryRaw).not.toHaveBeenCalled();

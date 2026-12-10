@@ -11108,6 +11108,32 @@
           "updatedAt"
         ]
       },
+      "EduZSkillProfileDto": {
+        "type": "object",
+        "properties": {
+          "score_percent": {
+            "type": "number"
+          },
+          "cefr_estimate": {
+            "type": "string",
+            "nullable": true,
+            "description": "Luôn null: Rasch 1PL chỉ có một θ chung, không suy ra CEFR theo kỹ năng (Q-05b).",
+            "example": null
+          },
+          "items_administered": {
+            "type": "number"
+          },
+          "correct_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "score_percent",
+          "cefr_estimate",
+          "items_administered",
+          "correct_count"
+        ]
+      },
       "ProfileStudentInfoDto": {
         "type": "object",
         "properties": {

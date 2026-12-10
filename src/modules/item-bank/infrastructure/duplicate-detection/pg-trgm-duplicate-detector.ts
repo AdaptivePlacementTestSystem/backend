@@ -30,12 +30,16 @@ export class PgTrgmDuplicateDetector implements ItemDuplicateDetector {
         FROM items
         WHERE id <> ${excludeItemId}::uuid
           AND status NOT IN ('REJECTED', 'AI_REJECTED')
-        ORDER BY score DESC
+        ORDER BY score DESC NULLS LAST
         LIMIT 1`;
 
       const row = Array.isArray(rows) ? rows[0] : undefined;
       if (!row) return null;
-      return { id: row.id, score: Number(row.score) };
+      if (row.score === null || row.score === undefined) return null;
+      const score = Number(row.score);
+      // Bảo vệ trước dữ liệu bất thường (NULL/NaN từ DB): coi như không có ứng viên.
+      if (!Number.isFinite(score)) return null;
+      return { id: row.id, score };
     } catch {
       // Không có pg_trgm (hoặc id không phải UUID): tính T2 trong ứng dụng.
       return this.findNearestInApp(normalized, excludeItemId);

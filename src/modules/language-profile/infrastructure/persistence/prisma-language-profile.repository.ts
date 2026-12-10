@@ -15,7 +15,12 @@ export class PrismaLanguageProfileRepository {
       orderBy: { completedAt: 'desc' },
       include: {
         testSession: {
-          select: { startedAt: true, completedAt: true },
+          select: {
+            startedAt: true,
+            completedAt: true,
+            // Hồ sơ legacy có thể thiếu testMetadata.stoppingReason — đọc từ phiên.
+            stoppingReason: true,
+          },
         },
       },
     });
@@ -44,6 +49,7 @@ export class PrismaLanguageProfileRepository {
       raw.schemaVersion,
       raw.testSession?.startedAt ?? null,
       raw.testSession?.completedAt ?? null,
+      raw.testSession?.stoppingReason ?? null,
     );
   }
 }

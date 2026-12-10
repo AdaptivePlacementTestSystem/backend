@@ -36,7 +36,7 @@ describe('GenerateClassReportUseCase', () => {
     // 1 hồ sơ mới nhất mỗi SV (Q-06a) — không đếm trùng lần thi.
     expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        orderBy: { completedAt: 'desc' },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
         distinct: ['studentId'],
       }),
     );
@@ -62,7 +62,7 @@ describe('GenerateClassReportUseCase', () => {
     expect(prisma.languageProfile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { testSession: { examRoundId: 'round-1' } },
-        orderBy: { completedAt: 'desc' },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
         distinct: ['studentId'],
       }),
     );
