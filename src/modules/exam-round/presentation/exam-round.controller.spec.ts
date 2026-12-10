@@ -1,4 +1,5 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ParseUUIDPipe, ValidationPipe } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it } from 'vitest';
 import { ROLES_KEY } from '../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
@@ -75,6 +76,20 @@ describe('Admin exam round endpoints', () => {
       await expect(run(value)).rejects.toBeDefined();
     }
   });
+  it('gắn ParseUUIDPipe cho :id/session/current (SRS X)', () => {
+    const metadata =
+      Reflect.getMetadata(
+        ROUTE_ARGS_METADATA,
+        ExamRoundController,
+        'getCurrentSession',
+      ) ?? {};
+    const idArg = Object.values(metadata).find(
+      (entry: any) => entry.index === 0,
+    ) as any;
+
+    expect(idArg.pipes.some((pipe: any) => pipe === ParseUUIDPipe)).toBe(true);
+  });
+
   it('validates required fields, duration bounds and forbids fields outside the schema', async () => {
     await expect(validate(valid)).resolves.toBeInstanceOf(CreateExamRoundDto);
     for (const invalid of [

@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  ParseUUIDPipe,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { TeacherReviewController } from './teacher-review.controller';
 import { ROLES_KEY } from '../../../shared/decorators/roles.decorator';
 import { JwtPayload } from '../../../shared/decorators/current-user.decorator';
@@ -177,6 +182,34 @@ describe('TeacherReviewController', () => {
       'batch-1',
     );
     expect(res.confirmedCount).toBe(5);
+  });
+
+  it('gắn ParseUUIDPipe cho toàn bộ :batchId và :id (SRS X)', () => {
+    const methods = [
+      'getBatchItemsForReview',
+      'getBatchItemsForConfirm',
+      'confirmAllRemaining',
+      'editItem',
+      'approveItem',
+      'rejectItem',
+      'confirmItem',
+      'removeItem',
+    ];
+    for (const method of methods) {
+      const metadata =
+        Reflect.getMetadata(
+          ROUTE_ARGS_METADATA,
+          TeacherReviewController,
+          method,
+        ) ?? {};
+      const paramArg = Object.values(metadata).find(
+        (entry: any) => entry.index === 0,
+      ) as any;
+      expect(
+        paramArg.pipes.some((pipe: any) => pipe === ParseUUIDPipe),
+        `${method} thiếu ParseUUIDPipe`,
+      ).toBe(true);
+    }
   });
 
   it('toàn bộ endpoint TeacherReviewController chỉ cho phép UserRole.TEACHER (chặn ADMIN)', () => {

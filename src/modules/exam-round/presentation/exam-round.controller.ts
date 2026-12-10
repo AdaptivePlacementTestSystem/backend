@@ -263,7 +263,7 @@ export class ExamRoundController {
   @ApiOkResponse({ type: CurrentRoundSessionResponseDto })
   @Roles(UserRole.STUDENT)
   async getCurrentSession(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
   ) {
     return this.getCurrentRoundSessionUseCase.execute(id, user.sub, user.role);

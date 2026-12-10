@@ -3,7 +3,14 @@ import {
   BadRequestException,
   NotFoundException,
   Inject,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ItemStatus } from '@apt/shared-types';
+import {
+  SessionStatus,
+  StoppingReason,
+} from '../../domain/entities/test-session.entity';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { RedisSessionCacheService } from '../../infrastructure/cache/redis-session-cache.service';
 import { CatEngineService } from '../../../cat-engine/application/services/cat-engine.service';
@@ -44,6 +51,7 @@ export interface SubmitResponseResult {
   seAfter: number;
   shouldStop: boolean;
   stoppingReason?: string;
+  sessionStatus: SessionStatus;
 }
 
 @Injectable()
@@ -55,28 +63,40 @@ export class SubmitResponseUseCase {
     @Inject('IItemRepository')
     private readonly itemRepository: IItemRepository,
     private readonly computeResultUseCase: ComputeResultUseCase,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async execute(dto: SubmitResponseDto): Promise<SubmitResponseResult> {
     const session = await this.sessionRepository.findById(dto.sessionId);
-    if (!session || session.isCompleted()) {
+    if (!session || session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Phiên thi không tồn tại hoặc đã kết thúc');
     }
 
     let cacheState = await this.cacheService.getState(dto.sessionId);
-    if (
-      cacheState &&
-      cacheState.state === 'WAITING_FOR_ANSWER' &&
-      cacheState.currentItemId !== dto.itemId
-    ) {
-      throw new BadRequestException(
-        'Câu hỏi nộp không khớp với câu hỏi hiện tại',
-      );
+    if (cacheState) {
+      if (cacheState.state !== 'WAITING_FOR_ANSWER') {
+        throw new BadRequestException(
+          'Phiên thi đang chờ lấy câu hỏi tiếp theo, không thể nộp đáp án lúc này',
+        );
+      }
+      if (cacheState.currentItemId !== dto.itemId) {
+        throw new BadRequestException(
+          'Câu hỏi nộp không khớp với câu hỏi hiện tại',
+        );
+      }
+    }
+
+    if (session.responses.some((r) => r.itemId === dto.itemId)) {
+      throw new BadRequestException('Câu hỏi này đã được nộp trong phiên thi');
     }
 
     const item = await this.itemRepository.findById(dto.itemId);
     if (!item) {
       throw new NotFoundException('Không tìm thấy câu hỏi tương ứng');
+    }
+
+    if (item.status !== ItemStatus.FINAL_APPROVED) {
+      throw new BadRequestException('Câu hỏi không hợp lệ cho phiên thi');
     }
 
     const isCorrect =
@@ -120,26 +140,53 @@ export class SubmitResponseUseCase {
     );
     await this.sessionRepository.recordResponse(responseEntity);
 
-    const updatedAdministered = cacheState
-      ? [...cacheState.itemsAdministered, dto.itemId]
-      : [dto.itemId];
-    await this.cacheService.setState(dto.sessionId, {
-      state: 'READY_FOR_NEXT',
+    const existingAdministered =
+      cacheState?.itemsAdministered ?? session.responses.map((r) => r.itemId);
+    const updatedAdministered = existingAdministered.includes(dto.itemId)
+      ? existingAdministered
+      : [...existingAdministered, dto.itemId];
+
+    const readyForNextState = {
+      state: 'READY_FOR_NEXT' as const,
       currentItemId: null,
       theta: estimate.theta,
       se: estimate.standardError,
-      lastSkillPicked: cacheState?.lastSkillPicked ?? item.skill,
+      lastSkillPicked: item.skill,
       itemsAdministered: updatedAdministered,
       lastUpdated: new Date().toISOString(),
-    });
+    };
 
+    let sessionStatus = SessionStatus.IN_PROGRESS;
     if (stoppingCheck.shouldStop && stoppingCheck.reason) {
-      await this.computeResultUseCase.execute(
-        dto.sessionId,
-        estimate.theta,
-        estimate.standardError,
-        stoppingCheck.reason as any,
-      );
+      const minItems =
+        this.configService?.get<number>('cat.boundaryMinItems') ?? 8;
+      try {
+        if (
+          stoppingCheck.reason === StoppingReason.TIMEOUT &&
+          allHistory.length < minItems
+        ) {
+          await this.sessionRepository.abandon(
+            dto.sessionId,
+            StoppingReason.TIMEOUT,
+          );
+          await this.cacheService.deleteState(dto.sessionId);
+          sessionStatus = SessionStatus.ABANDONED;
+        } else {
+          await this.computeResultUseCase.execute(
+            dto.sessionId,
+            estimate.theta,
+            estimate.standardError,
+            stoppingCheck.reason as any,
+          );
+          await this.cacheService.deleteState(dto.sessionId);
+          sessionStatus = SessionStatus.COMPLETED;
+        }
+      } catch (error) {
+        await this.cacheService.setState(dto.sessionId, readyForNextState);
+        throw error;
+      }
+    } else {
+      await this.cacheService.setState(dto.sessionId, readyForNextState);
     }
 
     return {
@@ -148,6 +195,7 @@ export class SubmitResponseUseCase {
       seAfter: estimate.standardError,
       shouldStop: stoppingCheck.shouldStop,
       stoppingReason: stoppingCheck.reason,
+      sessionStatus,
     };
   }
 }

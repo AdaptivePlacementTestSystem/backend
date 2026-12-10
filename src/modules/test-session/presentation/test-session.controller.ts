@@ -90,6 +90,7 @@ class SubmitSessionResponseDto {
   @ApiProperty({ enum: [true] }) accepted: boolean;
   @ApiProperty() shouldStop: boolean;
   @ApiPropertyOptional() stoppingReason?: string;
+  @ApiPropertyOptional({ enum: SessionStatus }) sessionStatus?: SessionStatus;
 }
 
 class SessionMetaDto {
@@ -119,6 +120,7 @@ class FinishedSessionDto {
   @ApiProperty({ enum: ['finished'] }) kind: string;
   @ApiProperty() reason: string;
   @ApiProperty() sessionId: string;
+  @ApiPropertyOptional({ enum: SessionStatus }) sessionStatus?: SessionStatus;
 }
 
 class ActiveSessionDto {
@@ -264,6 +266,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: session.stoppingReason ?? 'SE_THRESHOLD',
         sessionId: session.id,
+        sessionStatus: session.status,
       };
     }
 
@@ -275,6 +278,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: cleanupResult.stoppingReason ?? 'TIMEOUT',
         sessionId: session.id,
+        sessionStatus: cleanupResult.status,
       };
     }
 
@@ -312,16 +316,25 @@ export class TestSessionController {
     const responses = session.responses ?? [];
     const lastDbResponse =
       responses.length > 0 ? responses[responses.length - 1] : null;
+    const thetaInit = this.configService.get<number>('cat.thetaInit') ?? -0.5;
+    const priorSD = Math.sqrt(
+      this.configService.get<number>('cat.priorVariance') ?? 1.0,
+    );
     const usedIds =
       cacheState?.itemsAdministered ?? responses.map((r) => r.itemId);
     const currentTheta =
-      cacheState?.theta ?? lastDbResponse?.thetaAfter ?? -0.5;
-    const currentSe = cacheState?.se ?? lastDbResponse?.seAfter ?? 1.0;
+      cacheState?.theta ?? lastDbResponse?.thetaAfter ?? thetaInit;
+    const currentSe = cacheState?.se ?? lastDbResponse?.seAfter ?? priorSD;
 
     // 5. Chọn kỹ năng tiếp theo (Round-robin)
-    const nextSkill = this.catEngineService.pickNextSkill(
-      cacheState?.lastSkillPicked ?? null,
-    );
+    const lastSkillPicked =
+      cacheState?.lastSkillPicked ??
+      lastDbResponse?.skill ??
+      (lastDbResponse
+        ? ((await this.itemRepository.findById(lastDbResponse.itemId))?.skill ??
+          null)
+        : null);
+    const nextSkill = this.catEngineService.pickNextSkill(lastSkillPicked);
 
     // 6. Lấy danh sách Top-5 ứng viên gần theta nhất trong biên độ khó hợp lệ [-4, +4]
     const topNItems = this.configService.get<number>('cat.topNItems') ?? 5;
@@ -352,6 +365,7 @@ export class TestSessionController {
         kind: 'finished',
         reason: 'ITEM_BANK_BOUNDARY',
         sessionId: session.id,
+        sessionStatus: SessionStatus.COMPLETED,
       };
     }
 
@@ -398,6 +412,7 @@ export class TestSessionController {
       accepted: true,
       shouldStop: result.shouldStop,
       stoppingReason: result.stoppingReason,
+      sessionStatus: result.sessionStatus,
     };
   }
 

@@ -5,6 +5,7 @@
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -73,7 +74,11 @@ export class ItemBankController {
     @Query('limit') limit?: string,
   ) {
     const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit || '10', 10) || 10);
+    // Cap limit 1..100 (mặc định 10) để chặn truy vấn quá lớn từ client (SRS X).
+    const parsedLimit = parseInt(limit ?? '', 10);
+    const limitNum = Number.isFinite(parsedLimit)
+      ? Math.min(100, Math.max(1, parsedLimit))
+      : 10;
     const offset = (pageNum - 1) * limitNum;
 
     const visibleIds =
@@ -108,7 +113,7 @@ export class ItemBankController {
   @ApiOkResponse({ type: ItemDetailResponseDto })
   @Roles(UserRole.TEACHER, UserRole.ADMIN)
   async getItem(
-    @Param('id') idOrUser: string | JwtPayload,
+    @Param('id', ParseUUIDPipe) idOrUser: string | JwtPayload,
     @CurrentUser() userOrId?: JwtPayload | string,
   ) {
     const user = (

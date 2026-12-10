@@ -25,7 +25,6 @@ export const validationSchema = Joi.object({
   // JWT — bắt buộc
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('1h'),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
 
   // Rate-limit đăng nhập / quên mật khẩu (DECISIONS_LOG #134, D3)
   RATE_LIMIT_LOGIN_LIMIT: Joi.number().integer().positive().default(5),
@@ -71,6 +70,7 @@ export const validationSchema = Joi.object({
   CAT_QUADRATURE_POINTS: Joi.number().integer().positive().default(41),
   CAT_MAX_ITEMS: Joi.number().integer().positive().default(25),
   CAT_SE_THRESHOLD: Joi.number().positive().default(0.45),
+  CAT_SE_MEDIUM_THRESHOLD: Joi.number().positive().default(0.6),
   // Outlier Early Stop (ngưỡng θ)
   CAT_OUTLIER_THETA_MIN: Joi.number().default(-2.5),
   CAT_OUTLIER_THETA_MAX: Joi.number().default(1.5),
@@ -101,6 +101,11 @@ export const validationSchema = Joi.object({
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),
+  // Phiên bản ngân hàng câu hỏi trong test_metadata (SRS VII, Q-05c)
+  // Không đặt default ở đây: Joi sẽ ghi giá trị vào process.env trước khi
+  // configuration.ts chạy, khiến EDUZ_ITEM_BANK_VERSION bị bỏ qua.
+  ITEM_BANK_VERSION: Joi.string().optional(),
+  EDUZ_ITEM_BANK_VERSION: Joi.string().optional(),
 
   // Mail / SMTP
   SMTP_HOST: Joi.string().optional(),

@@ -258,4 +258,56 @@ describe('GetSessionResultUseCase', () => {
     expect(computeResult.execute).not.toHaveBeenCalled();
     expect(prisma.languageProfile.findUnique).not.toHaveBeenCalled();
   });
+
+  it('fallback seFinal về priorSD = sqrt(priorVariance) (1.0 mặc định hoặc từ ConfigService) thay vì 0.35 khi tính CI95', async () => {
+    const startedAt = new Date('2026-11-11T08:00:00Z');
+    const completedAt = new Date('2026-11-11T08:10:00Z');
+
+    prisma.testSession.findUnique.mockResolvedValue({
+      id: 'session-ci',
+      studentId: 'student-1',
+      status: SessionStatus.COMPLETED,
+      thetaFinal: 0.5,
+      seFinal: null,
+      startedAt,
+      completedAt,
+      stoppingReason: StoppingReason.SE_THRESHOLD,
+      responses: [],
+    });
+    prisma.languageProfile.findUnique.mockResolvedValue({
+      cefrLevel: 'B1',
+      cefrConfidence: 'LOW',
+      boundaryEffect: false,
+      confidenceInterval95: null,
+      skillProfiles: [],
+      errorPatterns: [],
+      aiRecommendations: [],
+    });
+
+    // Mặc định priorVariance = 1.0 -> priorSD = 1.0 -> [0.5 - 1.96, 0.5 + 1.96] = [-1.46, 2.46]
+    const defaultRes = await useCase.execute(
+      'session-ci',
+      'student-1',
+      UserRole.STUDENT,
+    );
+    expect(defaultRes.confidenceInterval95).toEqual([-1.46, 2.46]);
+
+    // Custom priorVariance = 0.81 -> priorSD = 0.9 -> [0.5 - 1.764, 0.5 + 1.764] = [-1.264, 2.264]
+    const customConfig = {
+      get: vi.fn((key: string) =>
+        key === 'cat.priorVariance' ? 0.81 : undefined,
+      ),
+    };
+    const customUseCase = new GetSessionResultUseCase(
+      prisma,
+      cleanupService,
+      customConfig as any,
+    );
+    const customRes = await customUseCase.execute(
+      'session-ci',
+      'student-1',
+      UserRole.STUDENT,
+    );
+    expect(customRes.confidenceInterval95).toEqual([-1.264, 2.264]);
+  });
 });

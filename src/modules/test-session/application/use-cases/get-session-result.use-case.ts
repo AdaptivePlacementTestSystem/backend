@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { SessionStatus } from '../../domain/entities/test-session.entity';
@@ -36,6 +37,8 @@ export class GetSessionResultUseCase {
     private readonly prisma: PrismaService,
     @Optional()
     private readonly sessionCleanupService?: SessionCleanupService,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
 
   async execute(
@@ -109,8 +112,11 @@ export class GetSessionResultUseCase {
         )
       : 0;
 
+    const priorSD = Math.sqrt(
+      this.configService?.get<number>('cat.priorVariance') ?? 1.0,
+    );
     const thetaFinal = currentSession.thetaFinal ?? profile.theta ?? 0;
-    const seFinal = currentSession.seFinal ?? profile.standardError ?? 0.35;
+    const seFinal = currentSession.seFinal ?? profile.standardError ?? priorSD;
     const ci95Lower = parseFloat((thetaFinal - 1.96 * seFinal).toFixed(4));
     const ci95Upper = parseFloat((thetaFinal + 1.96 * seFinal).toFixed(4));
 

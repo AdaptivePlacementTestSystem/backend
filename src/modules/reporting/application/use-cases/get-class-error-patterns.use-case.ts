@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { ErrorCode } from '@apt/shared-types';
+import { LATEST_PROFILE_PER_STUDENT } from '../queries/latest-profile.query';
 
 export interface ClassErrorPatternDto {
   topicTag: string;
@@ -41,6 +42,7 @@ export class GetClassErrorPatternsUseCase {
 
     const profiles = await this.prisma.languageProfile.findMany({
       where,
+      ...LATEST_PROFILE_PER_STUDENT,
       select: {
         errorPatterns: true,
       },

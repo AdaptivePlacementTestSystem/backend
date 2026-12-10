@@ -255,7 +255,15 @@ async function main() {
     });
     createdItems.push(created);
   }
-  console.log(`✅ Items: ${createdItems.length} câu hỏi đã được tạo (24 FINAL_APPROVED, 6 DRAFT)`);
+  const finalApprovedCount = createdItems.filter(
+    (i) => i.status === ItemStatus.FINAL_APPROVED,
+  ).length;
+  const draftCount = createdItems.filter(
+    (i) => i.status === ItemStatus.DRAFT,
+  ).length;
+  console.log(
+    `✅ Items: ${createdItems.length} câu hỏi đã được tạo (${finalApprovedCount} FINAL_APPROVED, ${draftCount} DRAFT)`,
+  );
 
   // 4. Tạo 1 TestSession mẫu đã hoàn thành cho Student 1
   const sessionId = randomUUID();
