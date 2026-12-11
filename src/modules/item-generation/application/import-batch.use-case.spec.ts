@@ -11,7 +11,11 @@ describe('import câu hỏi sau C3', () => {
       item: {
         findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
-        count: vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),
+        count: vi
+          .fn()
+          .mockResolvedValueOnce(0)
+          .mockResolvedValueOnce(0)
+          .mockResolvedValueOnce(1),
       },
     };
     const service = new ImportBatchUseCase({
@@ -39,7 +43,10 @@ describe('import câu hỏi sau C3', () => {
           { id: 'flagged', content: 'two', contentHash: 'h2' },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        count: vi.fn().mockResolvedValue(1),
+        count: vi.fn(
+          (args: { where: { status: { in: string[] } } }) =>
+            Promise.resolve(args.where.status.in.length === 2 ? 0 : 1),
+        ),
       },
       itemCheckResult: {
         findFirst: vi
@@ -87,6 +94,7 @@ describe('import câu hỏi sau C3', () => {
             { id: 'i', content: 'Question', contentHash: 'hash' },
           ]),
         updateMany: vi.fn(),
+        count: vi.fn().mockResolvedValue(0),
       },
       itemCheckResult: {
         findFirst: vi
@@ -115,7 +123,7 @@ describe('import câu hỏi sau C3', () => {
             { id: 'i', content: 'Question', contentHash: 'hash' },
           ]),
         updateMany: vi.fn(),
-        count: vi.fn().mockResolvedValue(1),
+        count: vi.fn().mockResolvedValue(0),
       },
       itemCheckResult: { findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn().mockResolvedValue([]),
@@ -126,4 +134,29 @@ describe('import câu hỏi sau C3', () => {
     ).rejects.toThrow(/C3/);
     expect(tx.item.updateMany).not.toHaveBeenCalled();
   });
+  it.each(['DRAFT', 'FIRST_APPROVED'])(
+    'chặn tuyệt đối khi lô còn câu %s (D-01)',
+    async () => {
+      const tx = {
+        itemBatch: {
+          findUnique: vi.fn().mockResolvedValue({ status: 'FINAL_CHECKED' }),
+          update: vi.fn(),
+        },
+        item: {
+          findFirst: vi.fn(),
+          findMany: vi.fn(),
+          updateMany: vi.fn(),
+          count: vi.fn().mockResolvedValue(1),
+        },
+      };
+      const service = new ImportBatchUseCase({
+        $transaction: (fn: (tx: unknown) => unknown) => fn(tx),
+      } as never);
+      await expect(service.execute('batch', 'admin')).rejects.toThrow(
+        /chưa duyệt xong/,
+      );
+      expect(tx.item.updateMany).not.toHaveBeenCalled();
+      expect(tx.itemBatch.update).not.toHaveBeenCalled();
+    },
+  );
 });

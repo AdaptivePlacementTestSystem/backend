@@ -11,6 +11,7 @@ import { validateCandidate } from '../domain/candidate-validation';
 import { CheckSemanticDuplicatesUseCase } from './check-semantic-duplicates.use-case';
 import { CheckIndependentAnswerUseCase } from './check-independent-answer.use-case';
 import { readT2Thresholds } from '../domain/duplicate-config';
+import { contentFingerprint } from '../domain/content-fingerprint';
 
 /**
  * C3: kiểm lần cuối các câu SECOND_APPROVED của lô READY_TO_FINALIZE.
@@ -108,8 +109,46 @@ export class FinalCheckBatchUseCase {
             explanation: { select: { content: true } },
           },
         });
-        const hard: Array<{ id: string; hash: string; codes: string[] }> = [];
+        const hard: Array<{
+          id: string;
+          hash: string;
+          codes: string[];
+          dup?: string;
+        }> = [];
         const passed: typeof items = [];
+        // T1 (D-02): tính lại hash từ nội dung HIỆN TẠI, không tin contentHash cũ.
+        const currentHash = new Map<string, string>();
+        for (const item of items) {
+          try {
+            currentHash.set(
+              item.id,
+              contentFingerprint({
+                content: item.content,
+                options: item.options as Record<string, string>,
+                correctAnswer: item.correctAnswer,
+                explanation: item.explanation?.content ?? '',
+              }),
+            );
+          } catch {
+            // Thiếu option/đáp án: validateCandidate sẽ loại cứng bên dưới.
+          }
+        }
+        const hashes = [...new Set(currentHash.values())];
+        const others = hashes.length
+          ? await tx.item.findMany({
+              where: {
+                contentHash: { in: hashes },
+                id: { notIn: items.map((i) => i.id) },
+                status: { notIn: ['AI_REJECTED', 'REJECTED'] },
+              },
+              select: { id: true, contentHash: true },
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            })
+          : [];
+        const seenHash = new Map<string, string>();
+        for (const o of others)
+          if (o.contentHash && !seenHash.has(o.contentHash))
+            seenHash.set(o.contentHash, o.id);
         for (const item of items) {
           const codes = validateCandidate({
             content: item.content,
@@ -120,6 +159,13 @@ export class FinalCheckBatchUseCase {
             topicTag: item.topicTag,
             explanation: item.explanation?.content,
           });
+          const hash = currentHash.get(item.id);
+          let exactOf: string | undefined;
+          if (hash) {
+            exactOf = seenHash.get(hash);
+            if (exactOf) codes.push('DUPLICATE_EXACT');
+            else seenHash.set(hash, item.id);
+          }
           const [similar] = await tx.$queryRaw<
             Array<{ id: string; score: number }>
           >`SELECT id::text AS id, similarity(content, ${item.content})::float8 AS score FROM items WHERE id <> ${item.id}::uuid AND status NOT IN ('REJECTED', 'AI_REJECTED') ORDER BY score DESC LIMIT 1`;
@@ -141,7 +187,12 @@ export class FinalCheckBatchUseCase {
               },
             });
           if (codes.length)
-            hard.push({ id: item.id, hash: item.contentHash ?? '', codes });
+            hard.push({
+              id: item.id,
+              hash: hash ?? item.contentHash ?? '',
+              codes,
+              dup: exactOf,
+            });
           else passed.push(item);
         }
         if (hard.length) {
@@ -159,6 +210,7 @@ export class FinalCheckBatchUseCase {
               checkpoint: 'C3' as const,
               level: 'HARD' as const,
               reasonCodes: h.codes,
+              suspectedDuplicateId: h.dup,
             })),
           });
         }
