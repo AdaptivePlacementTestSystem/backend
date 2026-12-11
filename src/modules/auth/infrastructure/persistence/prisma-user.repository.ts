@@ -6,6 +6,7 @@ import {
 } from '../../domain/repositories/user.repository.interface';
 import { UserEntity } from '../../domain/entities/user.entity';
 import { UserRole } from '../../domain/enums/user-role.enum';
+import { assertAccountRole } from '../../domain/policies/account-role.policy';
 import { AuthProviderType } from '../../domain/enums/auth-provider-type.enum';
 import type {
   AccountChanges,
@@ -48,6 +49,7 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   async save(user: UserEntity): Promise<UserEntity> {
+    assertAccountRole(user.role);
     const saved = await this.prisma.user.upsert({
       where: { id: user.id },
       create: {
@@ -112,6 +114,7 @@ export class PrismaUserRepository implements IUserRepository {
     user: UserEntity,
     profile: AccountProfile,
   ): Promise<AccountRecord> {
+    assertAccountRole(user.role);
     try {
       // Tạo lồng nhau trong một lệnh ghi: user và hồ sơ cùng thành công hoặc cùng thất bại.
       const saved = await this.prisma.user.create({
@@ -262,6 +265,7 @@ export class PrismaUserRepository implements IUserRepository {
     items: ReadonlyArray<{ user: UserEntity; profile: AccountProfile }>,
   ): Promise<void> {
     if (items.length === 0) return;
+    for (const { user } of items) assertAccountRole(user.role);
     try {
       // $transaction([...]) chạy các lệnh tạo lồng nhau trong cùng một transaction: một lỗi thì hoàn tác tất cả.
       await this.prisma.$transaction(
