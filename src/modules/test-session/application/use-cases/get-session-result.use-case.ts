@@ -58,7 +58,9 @@ export class GetSessionResultUseCase {
       throw new NotFoundException('Không tìm thấy phiên làm bài');
     }
 
-    if (userRole === UserRole.STUDENT && session.studentId !== userId) {
+    // SRS X + quyết định Q2 (11/12/2026): chỉ chính SV chủ phiên xem kết quả;
+    // GV/Admin xem kết quả qua placement-profiles.
+    if (userRole !== UserRole.STUDENT || session.studentId !== userId) {
       throw new ForbiddenException(
         'Bạn không có quyền truy cập kết quả bài thi này',
       );

@@ -10,6 +10,7 @@ import {
   Inject,
   ForbiddenException,
   NotFoundException,
+  ConflictException,
 } from '@nestjs/common';
 import {
   IsIn,
@@ -32,9 +33,13 @@ import { ComputeResultUseCase } from '../application/use-cases/compute-result.us
 import { SessionCleanupService } from '../application/services/session-cleanup.service';
 import { ConfigService } from '@nestjs/config';
 import { CatEngineService } from '../../cat-engine/application/services/cat-engine.service';
-import { RedisSessionCacheService } from '../infrastructure/cache/redis-session-cache.service';
+import {
+  RedisSessionCacheService,
+  type SessionCacheState,
+} from '../infrastructure/cache/redis-session-cache.service';
 import { PrismaTestSessionRepository } from '../infrastructure/persistence/prisma-test-session.repository';
 import type { IItemRepository } from '../../item-bank/domain/repositories/item.repository.interface';
+import { Skill } from '../../item-bank/domain/enums/skill.enum';
 import { JwtAuthGuard } from '../../../shared/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { Roles } from '../../../shared/decorators/roles.decorator';
@@ -198,6 +203,18 @@ class SessionResultDto {
   @ApiProperty({ type: [String] }) aiRecommendations: string[];
 }
 
+/** Khóa chọn câu (P1): đủ cho một lần chọn câu, đủ ngắn để tự hết hạn nếu tiến trình chết. */
+const NEXT_ITEM_LOCK_TTL_MS = 5000;
+const NEXT_ITEM_LOCK_POLL_MS = 50;
+
+interface NextItemSessionMeta {
+  id: string;
+  itemCount: number;
+  maxItems: number;
+  expiresAt: string;
+  serverTime: string;
+}
+
 @Controller('sessions')
 @ApiBearerAuth()
 @ApiExtraModels(NextItemDto, FinishedSessionDto, ActiveSessionDto)
@@ -292,26 +309,95 @@ export class TestSessionController {
       serverTime: new Date().toISOString(),
     };
 
-    const cacheState = await this.cacheService.getState(sessionId);
-
     // Nếu đang chờ câu trả lời cho câu hỏi hiện tại, trả lại câu hỏi đó (chống spam reload)
-    if (
-      cacheState &&
-      cacheState.state === 'WAITING_FOR_ANSWER' &&
-      cacheState.currentItemId
-    ) {
-      const existingItem = await this.itemRepository.findById(
-        cacheState.currentItemId,
-      );
-      if (existingItem) {
-        return {
-          kind: 'item',
-          session: sessionMeta,
-          item: this.formatItemForStudent(existingItem),
-        };
-      }
-    }
+    let cacheState = await this.cacheService.getState(sessionId);
+    const current = await this.currentItemResponse(cacheState, sessionMeta);
+    if (current) return current;
 
+    // P1 (audit 11/12/2026, SRS 15.5): khóa nguyên tử theo sessionId để hai request
+    // next-item đồng thời không thể chọn hai câu khác nhau.
+    const lockToken = await this.cacheService.acquireNextItemLock(
+      sessionId,
+      NEXT_ITEM_LOCK_TTL_MS,
+    );
+    if (!lockToken) {
+      return this.waitForConcurrentSelection(sessionId, sessionMeta);
+    }
+    try {
+      // Kiểm tra lại sau khi giành khóa: request trước có thể vừa gán câu.
+      cacheState = await this.cacheService.getState(sessionId);
+      const assigned = await this.currentItemResponse(cacheState, sessionMeta);
+      if (assigned) return assigned;
+      return await this.selectAndAssignNextItem(
+        session,
+        sessionId,
+        sessionMeta,
+        cacheState,
+      );
+    } finally {
+      await this.cacheService.releaseNextItemLock(sessionId, lockToken);
+    }
+  }
+
+  private async currentItemResponse(
+    cacheState: SessionCacheState | null,
+    sessionMeta: NextItemSessionMeta,
+  ) {
+    if (
+      !cacheState ||
+      cacheState.state !== 'WAITING_FOR_ANSWER' ||
+      !cacheState.currentItemId
+    ) {
+      return null;
+    }
+    const existingItem = await this.itemRepository.findById(
+      cacheState.currentItemId,
+    );
+    if (!existingItem) return null;
+    return {
+      kind: 'item' as const,
+      session: sessionMeta,
+      item: this.formatItemForStudent(existingItem),
+    };
+  }
+
+  /** Request khác đang giữ khóa chọn câu: chờ nó gán xong rồi trả đúng câu đó. */
+  private async waitForConcurrentSelection(
+    sessionId: string,
+    sessionMeta: NextItemSessionMeta,
+  ) {
+    const deadline = Date.now() + NEXT_ITEM_LOCK_TTL_MS;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, NEXT_ITEM_LOCK_POLL_MS),
+      );
+      const state = await this.cacheService.getState(sessionId);
+      const current = await this.currentItemResponse(state, sessionMeta);
+      if (current) return current;
+    }
+    // Request kia có thể đã kết thúc phiên (ví dụ hết câu ở cả hai kỹ năng).
+    const latest = await this.sessionRepository.findById(sessionId);
+    if (latest && latest.status !== SessionStatus.IN_PROGRESS) {
+      return {
+        kind: 'finished',
+        reason: latest.stoppingReason ?? 'ITEM_BANK_BOUNDARY',
+        sessionId,
+        sessionStatus: latest.status,
+      };
+    }
+    throw new ConflictException(
+      'Hệ thống đang lấy câu hỏi cho phiên này, vui lòng thử lại',
+    );
+  }
+
+  private async selectAndAssignNextItem(
+    session: NonNullable<
+      Awaited<ReturnType<PrismaTestSessionRepository['findById']>>
+    >,
+    sessionId: string,
+    sessionMeta: NextItemSessionMeta,
+    cacheState: SessionCacheState | null,
+  ) {
     // 4. Reconstruct fallback từ DB nếu Redis mất kết nối/trống cache (bảo toàn tiến trình thi)
     const responses = session.responses ?? [];
     const lastDbResponse =
@@ -340,16 +426,26 @@ export class TestSessionController {
     const topNItems = this.configService.get<number>('cat.topNItems') ?? 5;
     const itemBMin = this.configService.get<number>('cat.itemBMin') ?? -4.0;
     const itemBMax = this.configService.get<number>('cat.itemBMax') ?? 4.0;
-    const candidates = await this.itemRepository.findForCAT(
-      nextSkill,
-      usedIds,
-      currentTheta,
-      topNItems,
-      itemBMin,
-      itemBMax,
-    );
+    const findCandidates = (skill: Skill) =>
+      this.itemRepository.findForCAT(
+        skill,
+        usedIds,
+        currentTheta,
+        topNItems,
+        itemBMin,
+        itemBMax,
+      );
+    // Q4 (11/12/2026): kỹ năng đến lượt hết câu FINAL_APPROVED ⇒ thử kỹ năng còn lại;
+    // chỉ khi cả hai đều hết mới kết thúc phiên với ITEM_BANK_BOUNDARY.
+    let pickedSkill = nextSkill;
+    let candidates = await findCandidates(nextSkill);
+    if (candidates.length === 0) {
+      pickedSkill =
+        nextSkill === Skill.VOCABULARY ? Skill.GRAMMAR : Skill.VOCABULARY;
+      candidates = await findCandidates(pickedSkill);
+    }
 
-    // 7. Chọn ngẫu nhiên đều 1 câu từ Top-5
+    // 7. Chọn ngẫu nhiên đều 1 câu từ Top-5 (của kỹ năng thực sự còn câu)
     const selectedItem = this.catEngineService.selectNextItem(candidates);
     if (!selectedItem) {
       // Hết câu hỏi phù hợp trong ngân hàng đề -> hoàn tất phiên thi với ITEM_BANK_BOUNDARY
@@ -375,7 +471,7 @@ export class TestSessionController {
       currentItemId: selectedItem.id,
       theta: currentTheta,
       se: currentSe,
-      lastSkillPicked: nextSkill,
+      lastSkillPicked: pickedSkill,
       itemsAdministered: usedIds,
       lastUpdated: new Date().toISOString(),
     });
@@ -435,6 +531,7 @@ export class TestSessionController {
   }
 
   @Get(':id/result')
+  @Roles(UserRole.STUDENT)
   @ApiOkResponse({ type: SessionResultDto })
   async getResult(
     @Param('id') sessionId: string,

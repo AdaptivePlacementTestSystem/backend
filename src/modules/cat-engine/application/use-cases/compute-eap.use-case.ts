@@ -14,7 +14,7 @@ export interface ItemResponseInput {
 
 /**
  * F-03: CAT Engine — computeEAP()
- * Expected A Posteriori (EAP) trên lưới đều 41 điểm (tích phân hình thang).
+ * Expected A Posteriori (EAP) trên lưới đều 41 điểm (tổng Riemann đều, mọi điểm cùng trọng số; SRS 4.3).
  * SRS Mục 4.3:
  * - Prior: N(0, 1) mặc định (đọc từ ConfigService)
  * - 41 quadrature points: phân bố đều trên [-4, +4], bước 0.2

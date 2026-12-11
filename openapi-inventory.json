@@ -250,11 +250,6 @@
     "contract": "documented"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/items/generate-explanation",
-    "contract": "documented"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/placement-profiles/{studentCode}",
     "contract": "documented"

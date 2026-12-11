@@ -28,7 +28,6 @@ describe('ItemBankController', () => {
     itemServiceMock = {
       listItems: vi.fn(),
       getItem: vi.fn(),
-      generateExplanation: vi.fn(),
     };
     controller = new ItemBankController(itemServiceMock);
   });

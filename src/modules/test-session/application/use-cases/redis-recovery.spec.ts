@@ -95,6 +95,8 @@ describe('CAT Session Redis Restart / FLUSHALL Recovery Orchestration', () => {
       deleteState: vi.fn(async (sid: string) => {
         redisMap.delete(sid);
       }),
+      acquireNextItemLock: vi.fn(async () => 'lock-token'),
+      releaseNextItemLock: vi.fn(async () => undefined),
     };
 
     sessionRepository = {

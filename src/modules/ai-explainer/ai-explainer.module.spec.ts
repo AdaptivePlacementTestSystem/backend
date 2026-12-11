@@ -5,10 +5,9 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 import { AiExplainerModule } from './ai-explainer.module';
-import { GeminiFlashProvider } from './infrastructure/providers/gemini-flash.provider';
 
 describe('AiExplainerModule (P0-2)', () => {
-  it('compiles and still exports GeminiFlashProvider for ItemBankModule', async () => {
+  it('compiles without providers (GeminiFlashProvider removed after Q5)', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
@@ -16,8 +15,10 @@ describe('AiExplainerModule (P0-2)', () => {
       ],
     }).compile();
 
-    const provider = moduleRef.get(GeminiFlashProvider);
-    expect(provider).toBeInstanceOf(GeminiFlashProvider);
+    const providers =
+      (Reflect.getMetadata('providers', AiExplainerModule) as
+        unknown[] | undefined) ?? [];
+    expect(providers).toEqual([]);
 
     await moduleRef.close();
   });
