@@ -43,9 +43,8 @@ describe('import câu hỏi sau C3', () => {
           { id: 'flagged', content: 'two', contentHash: 'h2' },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-        count: vi.fn(
-          (args: { where: { status: { in: string[] } } }) =>
-            Promise.resolve(args.where.status.in.length === 2 ? 0 : 1),
+        count: vi.fn((args: { where: { status: { in: string[] } } }) =>
+          Promise.resolve(args.where.status.in.length === 2 ? 0 : 1),
         ),
       },
       itemCheckResult: {

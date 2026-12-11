@@ -142,9 +142,8 @@ describe('FinalCheckBatchUseCase', () => {
   it('T1 (D-02): tính lại hash nội dung hiện tại, trùng nguyên văn với câu lô khác -> HARD DUPLICATE_EXACT', async () => {
     const { useCase, tx, validItem } = createMocks();
     // contentHash lưu cũ không trùng, nhưng nội dung hiện tại trùng câu ở lô khác.
-    const { contentFingerprint } = await import(
-      '../domain/content-fingerprint'
-    );
+    const { contentFingerprint } =
+      await import('../domain/content-fingerprint');
     const fresh = contentFingerprint({
       content: validItem.content,
       options: validItem.options,
