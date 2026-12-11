@@ -67,7 +67,8 @@ export const validationSchema = Joi.object({
   CAT_THETA_INIT: Joi.number().default(-0.5),
   CAT_PRIOR_MEAN: Joi.number().default(0.0),
   CAT_PRIOR_VARIANCE: Joi.number().positive().default(1.0),
-  CAT_QUADRATURE_POINTS: Joi.number().integer().positive().default(41),
+  // D-05: lưới EAP khóa cứng 41 điểm; env chỉ chấp nhận 41 (hoặc bỏ trống).
+  CAT_QUADRATURE_POINTS: Joi.number().valid(41).default(41),
   CAT_MAX_ITEMS: Joi.number().integer().positive().default(25),
   CAT_SE_THRESHOLD: Joi.number().positive().default(0.45),
   CAT_SE_MEDIUM_THRESHOLD: Joi.number().positive().default(0.6),

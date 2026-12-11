@@ -13,7 +13,7 @@ import { UserRole } from '../../modules/auth/domain/enums/user-role.enum';
  * Để kiểm tra ownership (SV xem profile của chính mình, GV xem SV cùng trường),
  * dùng ProfileAccessGuard tại language-profile/presentation/guards/.
  *
- * SRS Mục 15.4 — RBAC 4 roles: STUDENT, TEACHER, ADMIN, EDUZ_SERVICE
+ * SRS Mục 15.4 — RBAC: 3 role tài khoản STUDENT, TEACHER, ADMIN; EDUZ_SERVICE chỉ là actor API Key (không phải dòng bảng users, D-04)
  */
 @Injectable()
 export class RolesGuard implements CanActivate {

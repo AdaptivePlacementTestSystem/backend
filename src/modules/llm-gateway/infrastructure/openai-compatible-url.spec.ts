@@ -48,7 +48,7 @@ describe('OpenAI compatible endpoint URLs', () => {
     ).toBeUndefined();
   });
 
-  it('ưu tiên Groq cho G5 khi có GROQ_API_KEY và fallback về Gemini khi chưa đặt', () => {
+  it('ưu tiên Groq cho G5; không fallback Gemini (fail-closed), chỉ LiteLLM tường minh', () => {
     expect(
       resolveCheckGatewayConfig({
         GROQ_API_KEY: 'gsk_test',
@@ -62,14 +62,17 @@ describe('OpenAI compatible endpoint URLs', () => {
     expect(openAiCompatibleUrl(GROQ_OPENAI_BASE_URL, 'chat/completions')).toBe(
       'https://api.groq.com/openai/v1/chat/completions',
     );
+    expect(resolveCheckGatewayConfig({ GEMINI_API_KEY: 'gem_test' })).toEqual(
+      {},
+    );
+    expect(resolveCheckGatewayConfig({})).toEqual({});
     expect(
       resolveCheckGatewayConfig({
         GEMINI_API_KEY: 'gem_test',
+        LITELLM_BASE_URL: 'http://litellm:4000',
+        LITELLM_MODEL: 'm',
+        LITELLM_API_KEY: 'k',
       }),
-    ).toEqual({
-      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-      model: 'gemini-3.5-flash-lite',
-      apiKey: 'gem_test',
-    });
+    ).toEqual({ baseUrl: 'http://litellm:4000', model: 'm', apiKey: 'k' });
   });
 });

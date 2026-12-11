@@ -139,4 +139,61 @@ describe('FinalCheckBatchUseCase', () => {
       expect.objectContaining({ data: { status: 'FINAL_CHECKED' } }),
     );
   });
+  it('T1 (D-02): tính lại hash nội dung hiện tại, trùng nguyên văn với câu lô khác -> HARD DUPLICATE_EXACT', async () => {
+    const { useCase, tx, validItem } = createMocks();
+    // contentHash lưu cũ không trùng, nhưng nội dung hiện tại trùng câu ở lô khác.
+    const { contentFingerprint } =
+      await import('../domain/content-fingerprint');
+    const fresh = contentFingerprint({
+      content: validItem.content,
+      options: validItem.options,
+      correctAnswer: validItem.correctAnswer,
+      explanation: validItem.explanation.content,
+    });
+    tx.item.findMany
+      .mockResolvedValueOnce([validItem])
+      .mockResolvedValueOnce([{ id: 'other-batch-item', contentHash: fresh }]);
+    const res = await useCase.execute('b1');
+    expect(res.hardRejected).toBe(1);
+    expect(tx.itemCheckResult.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          itemId: validItem.id,
+          checkpoint: 'C3',
+          level: 'HARD',
+          reasonCodes: expect.arrayContaining(['DUPLICATE_EXACT']),
+          suspectedDuplicateId: 'other-batch-item',
+        }),
+      ],
+    });
+    // Truy vấn loại chính các câu đang kiểm (không tự trùng với chính mình).
+    expect(tx.item.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { notIn: [validItem.id] },
+        }),
+      }),
+    );
+  });
+
+  it('T1: hai câu trùng nguyên văn trong cùng lô -> chỉ loại câu sau', async () => {
+    const { useCase, tx, validItem } = createMocks();
+    const twin = {
+      ...validItem,
+      id: '33333333-3333-4333-8333-333333333333',
+    };
+    tx.item.findMany
+      .mockResolvedValueOnce([validItem, twin])
+      .mockResolvedValueOnce([]);
+    const res = await useCase.execute('b1');
+    expect(res.hardRejected).toBe(1);
+  });
+
+  it('T1: câu khác nội dung -> pass', async () => {
+    const { useCase, tx } = createMocks();
+    tx.item.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const res = await useCase.execute('b1');
+    expect(res.hardRejected).toBe(0);
+  });
 });
