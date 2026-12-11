@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  EAP_GRID_MAX,
+  EAP_GRID_MIN,
+  EAP_GRID_POINTS,
+} from '../../../../shared/constants/eap-grid';
 import { AbilityEstimateEntity } from '../../domain/entities/ability-estimate.entity';
 
 export interface ItemResponseInput {
@@ -9,7 +14,7 @@ export interface ItemResponseInput {
 
 /**
  * F-03: CAT Engine — computeEAP()
- * Expected A Posteriori (EAP) với 41-point Gaussian quadrature.
+ * Expected A Posteriori (EAP) trên lưới đều 41 điểm (tích phân hình thang).
  * SRS Mục 4.3:
  * - Prior: N(0, 1) mặc định (đọc từ ConfigService)
  * - 41 quadrature points: phân bố đều trên [-4, +4], bước 0.2
@@ -22,16 +27,15 @@ export class ComputeEapUseCase {
   private readonly priorVariance: number;
 
   constructor(private readonly configService: ConfigService) {
-    const numPoints =
-      this.configService.get<number>('cat.quadraturePoints') ?? 41;
+    const numPoints = EAP_GRID_POINTS; // bất biến (D-05), không đọc config
     this.priorMean = this.configService.get<number>('cat.priorMean') ?? 0.0;
     this.priorVariance =
       this.configService.get<number>('cat.priorVariance') ?? 1.0;
 
     // Sinh 41 điểm rời rạc trên [-4, +4], bước 0.2
     this.quadraturePoints = [];
-    const minTheta = -4.0;
-    const maxTheta = 4.0;
+    const minTheta = EAP_GRID_MIN;
+    const maxTheta = EAP_GRID_MAX;
     const step = (maxTheta - minTheta) / (numPoints - 1);
     for (let i = 0; i < numPoints; i++) {
       this.quadraturePoints.push(parseFloat((minTheta + i * step).toFixed(4)));

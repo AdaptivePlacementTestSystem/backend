@@ -251,7 +251,7 @@ describe('ComputeResultUseCase', () => {
           'cat.outlierThetaMin': -2.5,
           'cat.outlierThetaMax': 1.5,
           'cat.thetaInit': 0.25,
-          'cat.quadraturePoints': 61,
+          'cat.quadraturePoints': 61, // bị bỏ qua: lưới khóa 41 (D-05)
           'cat.priorMean': 0.5,
           'cat.priorVariance': 2,
           'eduz.itemBankVersion': '3.0.0',
@@ -283,7 +283,7 @@ describe('ComputeResultUseCase', () => {
         data: expect.objectContaining({
           testMetadata: expect.objectContaining({
             theta_init: 0.25,
-            quadrature_points: 61,
+            quadrature_points: 41,
             prior: 'N(0.5,2)',
             item_bank_version: '3.0.0',
             // Thiếu mốc thời gian -> 0 giây, không âm.

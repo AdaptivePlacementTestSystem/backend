@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EAP_GRID_POINTS } from '../../../../shared/constants/eap-grid';
 import { PrismaLanguageProfileRepository } from '../../infrastructure/persistence/prisma-language-profile.repository';
 import {
   buildEduZProfileV1,
@@ -31,8 +32,7 @@ export class ExportForEduZUseCase {
   private mapperDefaults(): EduZProfileMapperDefaults {
     return {
       thetaInit: this.configService?.get<number>('cat.thetaInit') ?? -0.5,
-      quadraturePoints:
-        this.configService?.get<number>('cat.quadraturePoints') ?? 41,
+      quadraturePoints: EAP_GRID_POINTS,
       priorMean: this.configService?.get<number>('cat.priorMean') ?? 0,
       priorVariance: this.configService?.get<number>('cat.priorVariance') ?? 1,
       itemBankVersion:

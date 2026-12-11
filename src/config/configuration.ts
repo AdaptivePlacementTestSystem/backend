@@ -66,7 +66,7 @@ export const configuration = () => ({
     thetaInit: parseFloat(process.env.CAT_THETA_INIT ?? '-0.5'), // θ₀ — chỉ ảnh hưởng câu đầu tiên
     priorMean: parseFloat(process.env.CAT_PRIOR_MEAN ?? '0.0'), // Prior N(μ,σ²) cho EAP
     priorVariance: parseFloat(process.env.CAT_PRIOR_VARIANCE ?? '1.0'),
-    quadraturePoints: parseInt(process.env.CAT_QUADRATURE_POINTS ?? '41', 10), // [-4,+4], bước 0.2
+    quadraturePoints: 41, // D-05: bất biến, xem shared/constants/eap-grid.ts (không đọc env)
     maxItems: parseInt(process.env.CAT_MAX_ITEMS ?? '25', 10),
     seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.45'), // điều kiện dừng SE < 0.45 (DC-46)
     // Ngưỡng trên cho CEFRConfidence.MEDIUM (0.45 <= SE < 0.60; SE >= 0.60 -> LOW)

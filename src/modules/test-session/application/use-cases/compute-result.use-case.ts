@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
+import { EAP_GRID_POINTS } from '../../../../shared/constants/eap-grid';
 import { StoppingReason } from '../../domain/entities/test-session.entity';
 import { CEFRLevel, CEFRConfidence } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -67,8 +68,7 @@ export class ComputeResultUseCase {
 
     // Tham số CAT/ngân hàng câu hỏi công bố trong test_metadata (SRS VII, Q-05c).
     const thetaInit = this.configService?.get<number>('cat.thetaInit') ?? -0.5;
-    const quadraturePoints =
-      this.configService?.get<number>('cat.quadraturePoints') ?? 41;
+    const quadraturePoints = EAP_GRID_POINTS;
     const priorMean = this.configService?.get<number>('cat.priorMean') ?? 0;
     const priorVariance =
       this.configService?.get<number>('cat.priorVariance') ?? 1;
