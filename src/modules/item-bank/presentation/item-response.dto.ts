@@ -56,6 +56,3 @@ export class ItemDetailResponseDto {
   @ApiProperty({ format: 'date-time' }) createdAt: string;
   @ApiProperty({ format: 'date-time' }) updatedAt: string;
 }
-export class ExplanationResponseDto {
-  @ApiProperty() explanation: string;
-}

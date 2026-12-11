@@ -63,7 +63,7 @@ describe('TestSessionController - IDOR & Authorization Security Tests', () => {
     };
     getSessionResultUseCase = {
       execute: vi.fn((sessionId, userId, userRole) => {
-        if (userRole !== UserRole.ADMIN && userId !== 'student-B-id') {
+        if (userRole !== UserRole.STUDENT || userId !== 'student-B-id') {
           throw new ForbiddenException(
             'Bạn không có quyền xem kết quả bài thi này',
           );
@@ -167,9 +167,10 @@ describe('TestSessionController - IDOR & Authorization Security Tests', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('cho phép Admin xem kết quả của bất kỳ sinh viên nào', async () => {
-      const res = await controller.getResult(sessionOfStudentB.id, adminUser);
-      expect(res.sessionId).toBe(sessionOfStudentB.id);
+    it('chặn Admin xem kết quả phiên của sinh viên (Q2, 11/12/2026)', async () => {
+      await expect(
+        controller.getResult(sessionOfStudentB.id, adminUser),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

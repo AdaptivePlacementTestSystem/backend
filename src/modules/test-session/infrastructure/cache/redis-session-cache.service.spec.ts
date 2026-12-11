@@ -22,11 +22,19 @@ vi.mock('ioredis', () => {
         ? Promise.reject(new Error('redis down'))
         : Promise.resolve(store.get(key) ?? null),
     );
-    set = vi.fn((key: string, val: string) => {
+    set = vi.fn((key: string, val: string, ...args: unknown[]) => {
       if (shouldThrowOnSet)
         return Promise.reject(new Error('redis write fail'));
+      if (args.includes('NX') && store.has(key)) return Promise.resolve(null);
       store.set(key, val);
       return Promise.resolve('OK');
+    });
+    eval = vi.fn((_script: string, _n: number, key: string, token: string) => {
+      if (store.get(key) === token) {
+        store.delete(key);
+        return Promise.resolve(1);
+      }
+      return Promise.resolve(0);
     });
     del = vi.fn((key: string) => {
       if (shouldThrowOnDel) return Promise.reject(new Error('redis del fail'));
@@ -112,5 +120,35 @@ describe('RedisSessionCacheService', () => {
 
     await expect(service.onModuleDestroy()).resolves.toBeUndefined();
     await expect(fallbackService.onModuleDestroy()).resolves.toBeUndefined();
+  });
+
+  describe('khóa chọn câu tiếp theo (P1, SRS 15.5)', () => {
+    it('chỉ một bên giành được khóa; nhả đúng token mới mở khóa', async () => {
+      const [a, b] = await Promise.all([
+        service.acquireNextItemLock('sess-l', 5000),
+        service.acquireNextItemLock('sess-l', 5000),
+      ]);
+      expect([a, b].filter(Boolean)).toHaveLength(1);
+      const token = (a ?? b)!;
+
+      await service.releaseNextItemLock('sess-l', 'token-khac');
+      expect(await service.acquireNextItemLock('sess-l', 5000)).toBeNull();
+
+      await service.releaseNextItemLock('sess-l', token);
+      expect(await service.acquireNextItemLock('sess-l', 5000)).toEqual(
+        expect.any(String),
+      );
+    });
+
+    it('Redis lỗi ⇒ dùng khóa trong tiến trình, vẫn chặn trùng', async () => {
+      shouldThrowOnSet = true;
+      const first = await service.acquireNextItemLock('sess-m', 5000);
+      expect(first).toEqual(expect.any(String));
+      expect(await service.acquireNextItemLock('sess-m', 5000)).toBeNull();
+      await service.releaseNextItemLock('sess-m', first!);
+      expect(await service.acquireNextItemLock('sess-m', 5000)).toEqual(
+        expect.any(String),
+      );
+    });
   });
 });

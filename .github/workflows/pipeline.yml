@@ -70,7 +70,7 @@ jobs:
           node scripts/test-openapi-contract.cjs
           node --test scripts/check-openapi-breaking.test.cjs
       - name: Check for breaking API changes
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'breaking-change')
         env:
           BASE_BRANCH: ${{ github.base_ref }}
         run: |

@@ -5334,92 +5334,6 @@
         ]
       }
     },
-    "/api/v1/items/generate-explanation": {
-      "post": {
-        "operationId": "ItemBankController_generateExplanation",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateExplanationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExplanationResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Lỗi HTTP có thể xảy ra; không phải mọi trạng thái áp dụng cho mọi trường hợp.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HttpErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "ItemBank"
-        ]
-      }
-    },
     "/api/v1/items/{id}": {
       "get": {
         "operationId": "ItemBankController_getItem",
@@ -11122,43 +11036,6 @@
         "required": [
           "data",
           "total"
-        ]
-      },
-      "GenerateExplanationDto": {
-        "type": "object",
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "options": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "correctAnswer": {
-            "type": "string"
-          },
-          "skill": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "content",
-          "options",
-          "correctAnswer",
-          "skill"
-        ]
-      },
-      "ExplanationResponseDto": {
-        "type": "object",
-        "properties": {
-          "explanation": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "explanation"
         ]
       },
       "ItemDetailResponseDto": {

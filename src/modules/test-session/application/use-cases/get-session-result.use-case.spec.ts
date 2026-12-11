@@ -72,6 +72,21 @@ describe('GetSessionResultUseCase', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it.each([UserRole.TEACHER, UserRole.ADMIN])(
+    'quăng ForbiddenException khi %s mở kết quả phiên (Q2, chỉ chủ phiên STUDENT)',
+    async (role) => {
+      prisma.testSession.findUnique.mockResolvedValue({
+        id: 'session-1',
+        studentId: 'student-2',
+        status: SessionStatus.COMPLETED,
+      });
+
+      await expect(
+        useCase.execute('session-1', 'staff-1', role),
+      ).rejects.toThrow(ForbiddenException);
+    },
+  );
+
   it('quăng BadRequestException nếu phiên chưa COMPLETED', async () => {
     prisma.testSession.findUnique.mockResolvedValue({
       id: 'session-1',

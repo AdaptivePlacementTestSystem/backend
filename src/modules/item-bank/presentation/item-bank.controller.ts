@@ -1,21 +1,14 @@
 ﻿import {
-  Body,
   Controller,
   ForbiddenException,
   Get,
   NotFoundException,
   Param,
   ParseUUIDPipe,
-  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiCreatedResponse,
-  ApiOkResponse,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
   CEFRLevel,
   ErrorCode,
@@ -33,9 +26,7 @@ import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import { ItemService } from '../application/services/item.service';
 import { TeacherItemAccess } from '../application/services/teacher-item-access';
-import { GenerateExplanationDto } from '../application/use-cases/generate-explanation.use-case';
 import {
-  ExplanationResponseDto,
   ItemDetailResponseDto,
   PagedItemsResponseDto,
 } from './item-response.dto';
@@ -100,13 +91,6 @@ export class ItemBankController {
       offset,
     });
     return result ? { data: result.items, total: result.total } : result;
-  }
-
-  @Post('generate-explanation')
-  @ApiCreatedResponse({ type: ExplanationResponseDto })
-  @Roles(UserRole.TEACHER, UserRole.ADMIN)
-  async generateExplanation(@Body() dto: GenerateExplanationDto) {
-    return this.itemService.generateExplanation(dto);
   }
 
   @Get(':id')
