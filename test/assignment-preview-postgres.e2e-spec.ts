@@ -3,12 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AssignmentPreviewUseCase } from '../src/modules/item-generation/application/assignment-preview.use-case';
 import { AssignBatchUseCase } from '../src/modules/item-generation/application/assign-batch.use-case';
+import { isSafeIsolatedPostgresUrl } from './support/isolated-test-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
+const safe = isSafeIsolatedPostgresUrl(url);
 describe.skipIf(!safe)('assignment preview on isolated PostgreSQL', () => {
   const db = new PrismaClient({ datasources: { db: { url } } });
   const admin = randomUUID(),

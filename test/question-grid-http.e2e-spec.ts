@@ -15,13 +15,22 @@ import { QuestionGridUseCase } from '../src/modules/item-generation/application/
 import { SaveQuestionImportUseCase } from '../src/modules/item-generation/application/save-question-import.use-case';
 import { RedisQuestionGridStore } from '../src/modules/item-generation/infrastructure/redis-question-grid.store';
 import { ImportQuestionBatchesController } from '../src/modules/item-generation/presentation/import-question-batches.controller';
+import {
+  isSafeIsolatedPostgresUrl,
+  resolveIsolatedRedisHost,
+  resolveIsolatedRedisPort,
+} from './support/isolated-test-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
-describe.skipIf(!safe || process.env.ADMIN_TEST_REDIS_PORT !== '63657')(
+const safe = isSafeIsolatedPostgresUrl(url);
+const isolatedRedisPort = resolveIsolatedRedisPort(
+  process.env.ADMIN_TEST_REDIS_PORT,
+);
+const redisPort = isolatedRedisPort ?? 0;
+const redisHost = resolveIsolatedRedisHost(
+  process.env.ADMIN_TEST_REDIS_HOST ?? process.env.REDIS_HOST,
+);
+describe.skipIf(!safe || isolatedRedisPort === null)(
   'question import HTTP authorization',
   () => {
     const db = new PrismaService({ datasources: { db: { url } } });
@@ -31,7 +40,7 @@ describe.skipIf(!safe || process.env.ADMIN_TEST_REDIS_PORT !== '63657')(
     const config = {
       get: (key: string) =>
         (
-          ({ 'redis.host': '127.0.0.1', 'redis.port': 63657 }) as Record<
+          ({ 'redis.host': redisHost, 'redis.port': redisPort }) as Record<
             string,
             string | number
           >
@@ -82,6 +91,13 @@ describe.skipIf(!safe || process.env.ADMIN_TEST_REDIS_PORT !== '63657')(
         select: { id: true },
       });
       const ids = batches.map((batch) => batch.id);
+      await db.itemReviewEvent.deleteMany({
+        where: { batchId: { in: ids } },
+      });
+      await db.itemBatchJob.deleteMany({ where: { batchId: { in: ids } } });
+      await db.itemCheckResult.deleteMany({
+        where: { item: { batchId: { in: ids } } },
+      });
       await db.item.deleteMany({ where: { batchId: { in: ids } } });
       await db.itemBatch.deleteMany({ where: { id: { in: ids } } });
       await db.user.deleteMany({ where: { id: { in: [admin, teacher] } } });
