@@ -113,60 +113,22 @@ describe('kiểm tra đáp án độc lập', () => {
     expect(prisma.itemCheckResult.create).not.toHaveBeenCalled();
   });
 
-  it('tự động dùng Gemini OpenAI-compatible khi chỉ cấu hình GEMINI_API_KEY', async () => {
+  it('fail-closed (D-03): chỉ có GEMINI_API_KEY, thiếu Groq/LiteLLM -> 503, không gọi AI', async () => {
     vi.stubEnv('GROQ_API_KEY', '');
     vi.stubEnv('AI_CHECK_BASE_URL', '');
     vi.stubEnv('AI_CHECK_API_KEY', '');
     vi.stubEnv('AI_CHECK_MODEL', '');
-    vi.stubEnv('AI_CHECK_DELAY_MS', '0');
     vi.stubEnv('LITELLM_BASE_URL', '');
     vi.stubEnv('LITELLM_API_KEY', '');
     vi.stubEnv('LITELLM_MODEL', '');
     vi.stubEnv('GEMINI_API_KEY', 'gem-key');
-    vi.stubEnv('GEMINI_MODEL', 'gemini-2.5-flash');
-    const fetcher = vi.fn().mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            model: 'gemini-2.5-flash',
-            choices: [
-              {
-                finish_reason: 'stop',
-                message: {
-                  content: JSON.stringify({
-                    answer: 'A',
-                    explanationSupportsAnswer: true,
-                  }),
-                },
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
-    );
+    const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    const prisma = makePrisma([
-      {
-        id: 'i1',
-        content: 'Question',
-        options: { A: 'one', B: 'two', C: 'three', D: 'four' },
-        correctAnswer: 'A',
-        explanation: { content: 'Why' },
-        contentHash: 'hash',
-      },
-    ]);
-    const result = await new CheckIndependentAnswerUseCase(
-      prisma as never,
-    ).execute('batch', 'C1');
-    expect(result.flagged).toBe(0);
-    expect(fetcher.mock.calls[0][0]).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    );
-    expect((fetcher.mock.calls[0][1] as RequestInit).headers).toEqual(
-      expect.objectContaining({
-        authorization: 'Bearer gem-key',
-      }),
-    );
+    const prisma = makePrisma([]);
+    await expect(
+      new CheckIndependentAnswerUseCase(prisma as never).execute('batch', 'C1'),
+    ).rejects.toThrow(/Chưa cấu hình dịch vụ AI kiểm tra đáp án/);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('bóc tách markdown code fence (```json ... ```) khi kiểm tra đáp án và lời giải', async () => {

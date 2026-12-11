@@ -76,7 +76,7 @@ export function resolveGatewayConfig(env: {
 /**
  * Resolve LLM gateway cho kiểm tra độc lập G5 (C1/C2 đầu vào và C3 trước import).
  * Ưu tiên cấu hình riêng (AI_CHECK_* hoặc GROQ_API_KEY để chấm chéo đa mô hình);
- * nếu chưa cấu hình riêng thì fallback về gateway chung (Gemini/LiteLLM).
+ * không có thì chỉ dùng LiteLLM khi cấu hình tường minh; còn lại trả rỗng (caller trả 503, fail-closed).
  */
 export function resolveCheckGatewayConfig(env: {
   AI_CHECK_BASE_URL?: string;
@@ -111,7 +111,15 @@ export function resolveCheckGatewayConfig(env: {
       apiKey: groqKey,
     };
   }
-  return resolveGatewayConfig(env);
+  // D-03 (fail-closed): KHÔNG fallback sang Gemini cho G5 để giữ tính độc lập với model sinh câu.
+  // Chỉ dùng gateway LiteLLM khi được cấu hình tường minh (LITELLM_BASE_URL).
+  if (env.LITELLM_BASE_URL?.trim())
+    return resolveGatewayConfig({
+      LITELLM_BASE_URL: env.LITELLM_BASE_URL,
+      LITELLM_MODEL: env.LITELLM_MODEL,
+      LITELLM_API_KEY: env.LITELLM_API_KEY,
+    });
+  return {};
 }
 
 /** Bóc tách khối markdown code fence (```json ... ```) nếu mô hình LLM bọc JSON trong markdown. */
