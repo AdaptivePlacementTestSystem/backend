@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ItemStatus } from '@apt/shared-types';
+import { ErrorCode, ItemStatus } from '@apt/shared-types';
 import { SubmitResponseUseCase } from './submit-response.use-case';
 import { CheckStoppingCriterionUseCase } from '../../../cat-engine/application/use-cases/check-stopping-criterion.use-case';
 import { Skill } from '../../../item-bank/domain/enums/skill.enum';
@@ -278,13 +278,18 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       state: 'WAITING_FOR_ANSWER',
       currentItemId: 'item-other',
     });
-    await expect(
-      useCase.execute({
-        sessionId: 'session-1',
-        itemId: 'item-2',
-        response: 'A',
-      }),
-    ).rejects.toThrow('Câu hỏi nộp không khớp với câu hỏi hiện tại');
+    const mismatchPromise = useCase.execute({
+      sessionId: 'session-1',
+      itemId: 'item-2',
+      response: 'A',
+    });
+    await expect(mismatchPromise).rejects.toThrow(BadRequestException);
+    await expect(mismatchPromise).rejects.toMatchObject({
+      response: {
+        code: ErrorCode.SESSION_ITEM_MISMATCH,
+        message: 'Câu hỏi nộp không khớp với câu hỏi hiện tại',
+      },
+    });
 
     cacheService.getState.mockResolvedValue(null);
     itemRepository.findById.mockResolvedValue(null);
