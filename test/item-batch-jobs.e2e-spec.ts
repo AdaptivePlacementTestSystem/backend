@@ -4,20 +4,24 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ItemBatchJobStore } from '../src/modules/item-generation/infrastructure/item-batch-job.store';
 import { CheckExactDuplicatesUseCase } from '../src/modules/item-generation/application/check-exact-duplicates.use-case';
 import { ItemCheckWorker } from '../src/modules/item-generation/application/item-check-worker';
+import { isSafeIsolatedPostgresUrl } from './support/isolated-test-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
+const safe = isSafeIsolatedPostgresUrl(url);
 describe.skipIf(!safe)('item batch job leases on isolated PostgreSQL', () => {
   const db = new PrismaClient({ datasources: { db: { url } } });
   const store = new ItemBatchJobStore(db as never);
   const admin = randomUUID();
   const batch = randomUUID();
   beforeAll(async () => {
-    if (await db.itemBatchJob.count())
-      throw new Error('Queue test requires an empty dedicated test database');
+    if (
+      await db.itemBatchJob.count({
+        where: { status: { in: ['PENDING', 'RUNNING'] } },
+      })
+    )
+      throw new Error(
+        'Queue test requires no pending or running jobs in the test database',
+      );
     await db.user.create({
       data: {
         id: admin,
@@ -72,6 +76,8 @@ describe.skipIf(!safe)('item batch job leases on isolated PostgreSQL', () => {
     ).toBe('DONE');
   });
   afterAll(async () => {
+    await db.itemReviewEvent.deleteMany({ where: { batchId: batch } });
+    await db.itemBatchJob.deleteMany({ where: { batchId: batch } });
     await db.itemCheckResult.deleteMany({
       where: { item: { batchId: batch } },
     });

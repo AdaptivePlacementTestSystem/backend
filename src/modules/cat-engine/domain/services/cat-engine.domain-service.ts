@@ -9,8 +9,14 @@ export interface StoppingCriterionResult {
 }
 
 export interface ICATEngineDomainService {
-  pickNextSkill(lastSkillPicked: Skill | null): Skill;
-  selectNextItem(candidates: ItemEntity[]): ItemEntity | null;
+  pickNextSkill(
+    lastSkillPicked: Skill | null,
+    randomSource?: () => number,
+  ): Skill;
+  selectNextItem(
+    candidates: ItemEntity[],
+    randomSource?: () => number,
+  ): ItemEntity | null;
   computeEAP(
     responses: Array<{ irtB: number; isCorrect: boolean }>,
   ): AbilityEstimateEntity;

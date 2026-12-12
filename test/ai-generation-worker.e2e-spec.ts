@@ -19,12 +19,11 @@ import { CheckNearDuplicatesUseCase } from '../src/modules/item-generation/appli
 import { CheckSemanticDuplicatesUseCase } from '../src/modules/item-generation/application/check-semantic-duplicates.use-case';
 import { CheckIndependentAnswerUseCase } from '../src/modules/item-generation/application/check-independent-answer.use-case';
 import { RunBatchChecksUseCase } from '../src/modules/item-generation/application/run-batch-checks.use-case';
+import { isSafeIsolatedPostgresUrl } from './support/isolated-test-env';
+import { stubAiProviderEnv } from './support/stub-ai-provider-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
+const safe = isSafeIsolatedPostgresUrl(url);
 describe.skipIf(!safe)(
   'AI generation job on isolated PostgreSQL and fake providers',
   () => {
@@ -35,8 +34,14 @@ describe.skipIf(!safe)(
     const sampleIds = [randomUUID(), randomUUID(), randomUUID()];
     const options = { A: 'Hello', B: 'Later', C: 'Blue', D: 'Quietly' };
     beforeAll(async () => {
-      if (await db.itemBatchJob.count())
-        throw new Error('Queue test requires an empty dedicated test database');
+      if (
+        await db.itemBatchJob.count({
+          where: { status: { in: ['PENDING', 'RUNNING'] } },
+        })
+      )
+        throw new Error(
+          'Queue test requires no pending or running jobs in the test database',
+        );
       await db.user.create({
         data: {
           id: admin,
@@ -80,6 +85,11 @@ describe.skipIf(!safe)(
           select: { id: true },
         })
       ).map((item) => item.id);
+      await db.itemReviewEvent.deleteMany({ where: { batchId: { in: ids } } });
+      await db.reviewNoticeOutbox.deleteMany({
+        where: { batchId: { in: ids } },
+      });
+      await db.itemBatchJob.deleteMany({ where: { batchId: { in: ids } } });
       await db.itemCheckResult.deleteMany({
         where: { item: { batchId: { in: ids } } },
       });
@@ -89,9 +99,7 @@ describe.skipIf(!safe)(
       await db.$disconnect();
     });
     it('creates once, generates under lease, records reference ids, and runs C1', async () => {
-      vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
-      vi.stubEnv('LITELLM_API_KEY', 'fake');
-      vi.stubEnv('LITELLM_MODEL', 'fake');
+      stubAiProviderEnv();
       const generated = {
         content: `A new synthetic question ${randomUUID()}`,
         options,
@@ -176,9 +184,7 @@ describe.skipIf(!safe)(
       ).toEqual(['DONE', 'DONE']);
     });
     it('discards a stale generation result and recovers it under a new lease', async () => {
-      vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
-      vi.stubEnv('LITELLM_API_KEY', 'fake');
-      vi.stubEnv('LITELLM_MODEL', 'fake');
+      stubAiProviderEnv();
       const prisma = db as never;
       const operationId = randomUUID();
       const created = await new CreateAiBatchUseCase(
@@ -250,9 +256,7 @@ describe.skipIf(!safe)(
       });
     });
     it('reports insufficient reference items without calling the provider', async () => {
-      vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
-      vi.stubEnv('LITELLM_API_KEY', 'fake');
-      vi.stubEnv('LITELLM_MODEL', 'fake');
+      stubAiProviderEnv();
       const fetcher = vi.fn();
       vi.stubGlobal('fetch', fetcher);
       const prisma = db as never;
