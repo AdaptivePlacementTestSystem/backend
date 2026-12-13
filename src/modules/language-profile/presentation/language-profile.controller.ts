@@ -7,16 +7,19 @@ import { ProfileAccessGuard } from './guards/profile-access.guard';
 import { EduZApiKeyGuard } from './guards/eduz-api-key.guard';
 import {
   ApiBearerAuth,
+  ApiExtraModels,
   ApiOkResponse,
   ApiParam,
   ApiSecurity,
 } from '@nestjs/swagger';
 import {
   EduZProfileResponseDto,
+  EduZSkillProfileDto,
   LanguageProfileResponseDto,
   StudentHistoryResponseDto,
 } from './profile-response.dto';
 
+@ApiExtraModels(EduZSkillProfileDto)
 @Controller('placement-profiles')
 export class LanguageProfileController {
   constructor(

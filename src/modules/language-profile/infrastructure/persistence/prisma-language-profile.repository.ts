@@ -13,6 +13,16 @@ export class PrismaLanguageProfileRepository {
     const raw = await this.prisma.languageProfile.findFirst({
       where: { studentId },
       orderBy: { completedAt: 'desc' },
+      include: {
+        testSession: {
+          select: {
+            startedAt: true,
+            completedAt: true,
+            // Hồ sơ legacy có thể thiếu testMetadata.stoppingReason — đọc từ phiên.
+            stoppingReason: true,
+          },
+        },
+      },
     });
 
     if (!raw) return null;
@@ -37,6 +47,9 @@ export class PrismaLanguageProfileRepository {
       raw.testMetadata as Record<string, any>,
       raw.aiRecommendations,
       raw.schemaVersion,
+      raw.testSession?.startedAt ?? null,
+      raw.testSession?.completedAt ?? null,
+      raw.testSession?.stoppingReason ?? null,
     );
   }
 }

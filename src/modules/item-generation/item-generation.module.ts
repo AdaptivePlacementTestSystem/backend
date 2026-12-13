@@ -27,6 +27,7 @@ import { ReassignBatchUseCase } from './application/reassign-batch.use-case';
 import { QuestionGridUseCase } from './application/question-grid.use-case';
 import { RedisQuestionGridStore } from './infrastructure/redis-question-grid.store';
 import { ItemBatchJobStore } from './infrastructure/item-batch-job.store';
+import { AiBatchSpecStore } from './infrastructure/ai-batch-spec.store';
 import { ItemCheckWorker } from './application/item-check-worker';
 import { ProcessAiBatchUseCase } from './application/process-ai-batch.use-case';
 import { AssignmentPreviewUseCase } from './application/assignment-preview.use-case';
@@ -62,6 +63,7 @@ import { ReviewNoticeOutboxWorker } from './application/review-notice-outbox.wor
     QuestionGridUseCase,
     RedisQuestionGridStore,
     ItemBatchJobStore,
+    AiBatchSpecStore,
     ItemCheckWorker,
     ProcessAiBatchUseCase,
     SaveQuestionImportUseCase,

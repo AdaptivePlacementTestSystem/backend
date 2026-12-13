@@ -1,5 +1,10 @@
 import { EmbeddingClient } from '../domain/embedding-client';
 import {
+  extractProviderErrorSnippet,
+  logAiProviderError,
+} from './ai-error-logger';
+import {
+  GEMINI_OPENAI_BASE_URL,
   openAiCompatibleUrl,
   resolveGatewayKey,
 } from './openai-compatible-url';
@@ -34,15 +39,37 @@ export class LiteLlmEmbeddingClient implements EmbeddingClient {
         redirect: 'error',
       },
     );
-    if (!res.ok) throw new Error(`EMBEDDING_HTTP_${res.status}`);
+    if (!res.ok) {
+      const raw = await res.text().catch(() => '');
+      logAiProviderError({
+        endpoint: 'embeddings',
+        baseUrl: this.opts.baseUrl,
+        model: this.opts.model,
+        errorCode: `EMBEDDING_HTTP_${res.status}`,
+        httpStatus: res.status,
+        providerDetail: extractProviderErrorSnippet(raw),
+      });
+      throw new Error(`EMBEDDING_HTTP_${res.status}`);
+    }
     const body = (await res.json()) as {
-      data?: Array<{ index: number; embedding: number[] }>;
+      data?: Array<{ index?: number; embedding: number[] }>;
     };
     const data = body.data;
+    // Gemini OpenAI-compatible (proto3 JSON) bỏ qua trường index khi index = 0.
+    const normalized = Array.isArray(data)
+      ? data.map((entry, position) =>
+          entry && typeof entry === 'object'
+            ? {
+                ...entry,
+                index: entry.index === undefined ? position : entry.index,
+              }
+            : entry,
+        )
+      : null;
     if (
-      !Array.isArray(data) ||
-      data.length !== texts.length ||
-      data.some(
+      !normalized ||
+      normalized.length !== texts.length ||
+      normalized.some(
         (entry) =>
           !entry ||
           !Number.isInteger(entry.index) ||
@@ -54,20 +81,37 @@ export class LiteLlmEmbeddingClient implements EmbeddingClient {
             (value) => typeof value !== 'number' || !Number.isFinite(value),
           ),
       ) ||
-      new Set(data.map((entry) => entry.index)).size !== texts.length ||
-      new Set(data.map((entry) => entry.embedding.length)).size !== 1
-    )
+      new Set(normalized.map((entry) => entry.index)).size !== texts.length ||
+      new Set(normalized.map((entry) => entry.embedding.length)).size !== 1
+    ) {
+      logAiProviderError({
+        endpoint: 'embeddings',
+        baseUrl: this.opts.baseUrl,
+        model: this.opts.model,
+        errorCode: 'EMBEDDING_INVALID_RESPONSE',
+        providerDetail: `expected=${texts.length}, actual=${Array.isArray(data) ? data.length : 'non-array'}`,
+      });
       throw new Error('EMBEDDING_INVALID_RESPONSE');
-    return [...data].sort((a, b) => a.index - b.index).map((d) => d.embedding);
+    }
+    return [...normalized]
+      .sort((a, b) => a.index - b.index)
+      .map((d) => d.embedding);
   }
 }
 
-/** Trả về null khi chưa đặt LITELLM_EMBED_MODEL (T3 tắt mặc định). */
+/**
+ * Trả về null khi chưa đặt mô hình embedding (T3 tắt mặc định).
+ * Hỗ trợ cả LITELLM_EMBED_MODEL và LITELLM_EMBEDDING_MODEL (đồng bộ docker-compose),
+ * đồng thời fallback sang Gemini OpenAI-compatible URL khi chỉ cấu hình GEMINI_API_KEY.
+ */
 export function createEmbeddingClientFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): EmbeddingClient | null {
-  const model = env.LITELLM_EMBED_MODEL?.trim();
-  const baseUrl = env.LITELLM_BASE_URL?.trim();
+  const model =
+    env.LITELLM_EMBED_MODEL?.trim() || env.LITELLM_EMBEDDING_MODEL?.trim();
+  const baseUrl =
+    env.LITELLM_BASE_URL?.trim() ||
+    (env.GEMINI_API_KEY?.trim() ? GEMINI_OPENAI_BASE_URL : undefined);
   const apiKey = resolveGatewayKey(baseUrl, env);
   if (!model || !baseUrl || !apiKey) return null;
   return new LiteLlmEmbeddingClient({ baseUrl, apiKey, model });

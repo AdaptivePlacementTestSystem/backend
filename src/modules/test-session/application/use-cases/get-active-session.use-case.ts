@@ -57,8 +57,13 @@ export class GetActiveSessionUseCase {
       if (activeSession.responses.length >= minItems) {
         const lastResponse =
           activeSession.responses[activeSession.responses.length - 1];
-        const thetaFinal = lastResponse?.thetaAfter ?? -0.5;
-        const seFinal = lastResponse?.seAfter ?? 0.35;
+        const thetaInit =
+          this.configService.get<number>('cat.thetaInit') ?? -0.5;
+        const priorSD = Math.sqrt(
+          this.configService.get<number>('cat.priorVariance') ?? 1.0,
+        );
+        const thetaFinal = lastResponse?.thetaAfter ?? thetaInit;
+        const seFinal = lastResponse?.seAfter ?? priorSD;
         await this.computeResultUseCase.execute(
           activeSession.id,
           thetaFinal,

@@ -18,6 +18,7 @@ describe('quyền thao tác phiên thi', () => {
       'getNextItem',
       'submitResponse',
       'resumeSession',
+      'getResult',
     ]) {
       expect(roles(TestSessionController.prototype, method)).toEqual([
         UserRole.STUDENT,

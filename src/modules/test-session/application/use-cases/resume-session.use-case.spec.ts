@@ -58,6 +58,7 @@ describe('ResumeSessionUseCase', () => {
       cacheService,
       sessionCleanupService,
       itemRepository,
+      configService,
     );
   });
 
@@ -153,5 +154,108 @@ describe('ResumeSessionUseCase', () => {
     );
     expect(result.isExpired).toBe(true);
     expect(result.state.state).toBe('ABANDONED');
+  });
+
+  it('cache miss với responses có sẵn skill trên SessionResponseEntity: khôi phục theta, se, lastSkillPicked, itemsAdministered O(1)', async () => {
+    const expiresAt = new Date(Date.now() + 1000 * 60 * 20);
+    sessionRepository.findById.mockResolvedValue({
+      id: 's-miss-skill',
+      examRoundId: 'round-1',
+      status: SessionStatus.IN_PROGRESS,
+      expiresAt,
+      responses: [
+        {
+          itemId: 'item-1',
+          thetaAfter: -0.2,
+          seAfter: 0.72,
+          skill: 'VOCABULARY',
+        },
+        { itemId: 'item-2', thetaAfter: 0.15, seAfter: 0.58, skill: 'GRAMMAR' },
+      ],
+    });
+    cacheService.getState.mockResolvedValue(null);
+
+    const result = await useCase.execute('s-miss-skill');
+
+    expect(itemRepository.findById).not.toHaveBeenCalled();
+    expect(cacheService.setState).toHaveBeenCalledWith(
+      's-miss-skill',
+      expect.objectContaining({
+        state: 'READY_FOR_NEXT',
+        currentItemId: null,
+        theta: 0.15,
+        se: 0.58,
+        lastSkillPicked: 'GRAMMAR',
+        itemsAdministered: ['item-1', 'item-2'],
+      }),
+    );
+    expect(result.state.lastSkillPicked).toBe('GRAMMAR');
+    expect(result.currentItem).toBeNull();
+  });
+
+  it('cache miss với response thiếu skill: fallback itemRepository.findById để khôi phục lastSkillPicked', async () => {
+    const expiresAt = new Date(Date.now() + 1000 * 60 * 20);
+    sessionRepository.findById.mockResolvedValue({
+      id: 's-miss-fallback',
+      examRoundId: 'round-1',
+      status: SessionStatus.IN_PROGRESS,
+      expiresAt,
+      responses: [{ itemId: 'item-1', thetaAfter: -0.1, seAfter: 0.65 }],
+    });
+    cacheService.getState.mockResolvedValue(null);
+    itemRepository.findById.mockResolvedValue({
+      id: 'item-1',
+      skill: 'VOCABULARY',
+    });
+
+    const result = await useCase.execute('s-miss-fallback');
+
+    expect(itemRepository.findById).toHaveBeenCalledWith('item-1');
+    expect(result.state.lastSkillPicked).toBe('VOCABULARY');
+    expect(result.state.theta).toBe(-0.1);
+    expect(result.state.se).toBe(0.65);
+  });
+
+  it('cache miss khi chưa có response nào: khôi phục thetaInit và priorSD = sqrt(priorVariance) từ ConfigService', async () => {
+    const expiresAt = new Date(Date.now() + 1000 * 60 * 20);
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'cat.sessionGraceSeconds') return 60;
+      if (key === 'cat.boundaryMinItems') return 8;
+      if (key === 'cat.thetaInit') return -0.25;
+      if (key === 'cat.priorVariance') return 1.44;
+      return undefined;
+    });
+    sessionRepository.findById.mockResolvedValue({
+      id: 's-miss-empty',
+      examRoundId: 'round-1',
+      status: SessionStatus.IN_PROGRESS,
+      expiresAt,
+      responses: [],
+    });
+    cacheService.getState.mockResolvedValue(null);
+
+    const result = await useCase.execute('s-miss-empty');
+
+    expect(result.state.theta).toBe(-0.25);
+    expect(result.state.se).toBeCloseTo(1.2, 6);
+    expect(result.state.lastSkillPicked).toBeNull();
+    expect(result.state.itemsAdministered).toEqual([]);
+  });
+
+  it('trả về isExpired: true nếu phiên đã COMPLETED/ABANDONED từ trước', async () => {
+    sessionRepository.findById.mockResolvedValue({
+      id: 's-done',
+      status: SessionStatus.COMPLETED,
+      stoppingReason: StoppingReason.SE_THRESHOLD,
+      expiresAt: new Date(Date.now() + 10000),
+      responses: [],
+    });
+
+    const result = await useCase.execute('s-done');
+    expect(result.isExpired).toBe(true);
+    expect(result.state).toEqual({
+      state: SessionStatus.COMPLETED,
+      stoppingReason: StoppingReason.SE_THRESHOLD,
+    });
   });
 });

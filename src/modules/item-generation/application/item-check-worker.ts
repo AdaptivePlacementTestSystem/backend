@@ -89,20 +89,22 @@ export class ItemCheckWorker implements OnModuleInit, OnModuleDestroy {
         );
       await this.jobs.finish(job.id, job.leaseToken);
     } catch (error) {
-      const code =
-        error instanceof Error &&
-        [
-          'AI_NOT_CONFIGURED',
-          'INSUFFICIENT_REFERENCE_ITEMS',
-          'AI_OUTPUT_INVALID',
-          'AI_BUDGET_EXCEEDED',
-        ].includes(error.message)
-          ? (error.message as
-              | 'AI_NOT_CONFIGURED'
-              | 'INSUFFICIENT_REFERENCE_ITEMS'
-              | 'AI_OUTPUT_INVALID'
-              | 'AI_BUDGET_EXCEEDED')
-          : 'PROCESSING_FAILED';
+      const rawMessage = error instanceof Error ? error.message : 'UNKNOWN';
+      const code = [
+        'AI_NOT_CONFIGURED',
+        'INSUFFICIENT_REFERENCE_ITEMS',
+        'AI_OUTPUT_INVALID',
+        'AI_BUDGET_EXCEEDED',
+      ].includes(rawMessage)
+        ? (rawMessage as
+            | 'AI_NOT_CONFIGURED'
+            | 'INSUFFICIENT_REFERENCE_ITEMS'
+            | 'AI_OUTPUT_INVALID'
+            | 'AI_BUDGET_EXCEEDED')
+        : 'PROCESSING_FAILED';
+      this.logger.error(
+        `Tác vụ ${job.kind} thất bại cho lô ${job.batchId} (lần ${job.attempts}/${MAX_ATTEMPTS}, code=${code}, reason=${rawMessage})`,
+      );
       await this.jobs.fail(
         job.id,
         job.leaseToken,

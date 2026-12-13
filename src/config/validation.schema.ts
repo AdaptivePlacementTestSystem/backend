@@ -25,7 +25,6 @@ export const validationSchema = Joi.object({
   // JWT — bắt buộc
   JWT_SECRET: Joi.string().min(32).required(),
   JWT_EXPIRES_IN: Joi.string().default('1h'),
-  JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
 
   // Rate-limit đăng nhập / quên mật khẩu (DECISIONS_LOG #134, D3)
   RATE_LIMIT_LOGIN_LIMIT: Joi.number().integer().positive().default(5),
@@ -68,13 +67,17 @@ export const validationSchema = Joi.object({
   CAT_THETA_INIT: Joi.number().default(-0.5),
   CAT_PRIOR_MEAN: Joi.number().default(0.0),
   CAT_PRIOR_VARIANCE: Joi.number().positive().default(1.0),
-  CAT_QUADRATURE_POINTS: Joi.number().integer().positive().default(41),
+  // D-05: lưới EAP khóa cứng 41 điểm; env chỉ chấp nhận 41 (hoặc bỏ trống).
+  CAT_QUADRATURE_POINTS: Joi.number().valid(41).default(41),
   CAT_MAX_ITEMS: Joi.number().integer().positive().default(25),
-  CAT_SE_THRESHOLD: Joi.number().positive().default(0.35),
+  CAT_SE_THRESHOLD: Joi.number().positive().default(0.45),
+  CAT_SE_MEDIUM_THRESHOLD: Joi.number().positive().default(0.6),
   // Outlier Early Stop (ngưỡng θ)
   CAT_OUTLIER_THETA_MIN: Joi.number().default(-2.5),
   CAT_OUTLIER_THETA_MAX: Joi.number().default(1.5),
   CAT_OUTLIER_MIN_ITEMS: Joi.number().integer().positive().default(8),
+  // Ngưỡng hội tụ ΔSE trong 3 câu liên tiếp (SRS Mục 4.5 & DC-46)
+  CAT_OUTLIER_SE_DELTA: Joi.number().positive().default(0.01),
   // Tương thích ngược
   CAT_BOUNDARY_BMIN: Joi.number().default(-2.5),
   CAT_BOUNDARY_BMAX: Joi.number().default(1.5),
@@ -85,13 +88,25 @@ export const validationSchema = Joi.object({
   CAT_SESSION_GRACE_SECONDS: Joi.number().integer().positive().default(60),
   CAT_TOP_N_ITEMS: Joi.number().integer().min(1).default(5),
 
-  // Gemini
+  // Gemini & Groq (G5 cross-model verification)
   GEMINI_API_KEY: Joi.string().optional(),
-  AI_GENERATION_MAX_ITEMS: Joi.number().integer().min(1).max(50).default(20),
-  GEMINI_MODEL: Joi.string().default('gemini-1.5-flash'),
+  AI_GENERATION_MAX_ITEMS: Joi.number().integer().min(1).max(50).default(50),
+  AI_GENERATION_CHUNK_SIZE: Joi.number().integer().min(1).max(20).default(10),
+  AI_GENERATION_DELAY_MS: Joi.number().integer().min(0).max(60000).default(0),
+  AI_CHECK_BATCH_SIZE: Joi.number().integer().min(1).max(10).default(5),
+  AI_CHECK_DELAY_MS: Joi.number().integer().min(0).max(60000).default(0),
+  AI_ERROR_LOG_FILE: Joi.string().allow('').optional(),
+  GEMINI_MODEL: Joi.string().default('gemini-3.5-flash-lite'),
+  GROQ_API_KEY: Joi.string().allow('').optional(),
+  GROQ_MODEL: Joi.string().default('openai/gpt-oss-20b'),
 
   // EduZ M2M
   EDUZ_API_KEY: Joi.string().optional(),
+  // Phiên bản ngân hàng câu hỏi trong test_metadata (SRS VII, Q-05c)
+  // Không đặt default ở đây: Joi sẽ ghi giá trị vào process.env trước khi
+  // configuration.ts chạy, khiến EDUZ_ITEM_BANK_VERSION bị bỏ qua.
+  ITEM_BANK_VERSION: Joi.string().optional(),
+  EDUZ_ITEM_BANK_VERSION: Joi.string().optional(),
 
   // Mail / SMTP
   SMTP_HOST: Joi.string().optional(),

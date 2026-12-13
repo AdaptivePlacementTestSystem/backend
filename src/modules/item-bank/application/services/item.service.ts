@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ListItemsUseCase } from '../use-cases/list-items.use-case';
 import { GetItemUseCase } from '../use-cases/get-item.use-case';
-import {
-  GenerateExplanationUseCase,
-  GenerateExplanationDto,
-} from '../use-cases/generate-explanation.use-case';
 import { ItemFilterOptions } from '../../domain/repositories/item.repository.interface';
 import { ItemEntity } from '../../domain/entities/item.entity';
 
@@ -17,7 +13,6 @@ export class ItemService {
   constructor(
     private readonly listItemsUseCase: ListItemsUseCase,
     private readonly getItemUseCase: GetItemUseCase,
-    private readonly generateExplanationUseCase: GenerateExplanationUseCase,
   ) {}
 
   async getItem(id: string) {
@@ -28,11 +23,5 @@ export class ItemService {
     options?: ItemFilterOptions,
   ): Promise<{ items: ItemEntity[]; total: number }> {
     return this.listItemsUseCase.execute(options);
-  }
-
-  async generateExplanation(
-    dto: GenerateExplanationDto,
-  ): Promise<{ explanation: string }> {
-    return this.generateExplanationUseCase.execute(dto);
   }
 }

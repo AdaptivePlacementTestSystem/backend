@@ -10,7 +10,11 @@ import { contentFingerprint } from '../domain/content-fingerprint';
 import { validateCandidate } from '../domain/candidate-validation';
 import type { ImportedCandidate } from './parse-question-spreadsheet.use-case';
 
-const MAX_BATCH_ROWS = 50;
+const DEFAULT_MAX_BATCH_ROWS = 50;
+function maxBatchRows(): number {
+  const n = Number(process.env.IMPORT_QUESTION_MAX_BATCH_ROWS);
+  return Number.isInteger(n) && n > 0 && n <= 200 ? n : DEFAULT_MAX_BATCH_ROWS;
+}
 type SavedBatch = { batchId: string; status: string; count: number };
 function response(batches: SavedBatch[]) {
   return {
@@ -57,12 +61,13 @@ export class SaveQuestionImportUseCase {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          const count = Math.ceil(body.rows.length / MAX_BATCH_ROWS);
+          const batchLimit = maxBatchRows();
+          const count = Math.ceil(body.rows.length / batchLimit);
           const saved: SavedBatch[] = [];
           for (let part = 0; part < count; part++) {
             const rows = body.rows.slice(
-              part * MAX_BATCH_ROWS,
-              (part + 1) * MAX_BATCH_ROWS,
+              part * batchLimit,
+              (part + 1) * batchLimit,
             );
             const suffix = count > 1 ? ` (${part + 1}/${count})` : '';
             const baseName = body.name?.trim() || (count > 1 ? 'Lô nhập' : '');

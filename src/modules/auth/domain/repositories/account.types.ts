@@ -18,6 +18,8 @@ export interface AccountQuery {
   kind: AccountKind;
   /** Tìm theo email, họ tên hoặc MSSV/mã GV (không phân biệt hoa thường). */
   q?: string;
+  /** Ẩn 1 tài khoản cụ thể (ví dụ Admin đang đăng nhập khỏi danh sách của chính mình). */
+  excludeUserId?: string;
   page: number;
   pageSize: number;
 }

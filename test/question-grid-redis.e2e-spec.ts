@@ -2,16 +2,23 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RedisQuestionGridStore } from '../src/modules/item-generation/infrastructure/redis-question-grid.store';
+import {
+  resolveIsolatedRedisHost,
+  resolveIsolatedRedisPort,
+} from './support/isolated-test-env';
 
-const port = Number(process.env.ADMIN_TEST_REDIS_PORT);
-describe.skipIf(port !== 63657)('question grid on isolated Redis', () => {
+const port = resolveIsolatedRedisPort(process.env.ADMIN_TEST_REDIS_PORT) ?? 0;
+const host = resolveIsolatedRedisHost(
+  process.env.ADMIN_TEST_REDIS_HOST ?? process.env.REDIS_HOST,
+);
+describe.skipIf(port === 0)('question grid on isolated Redis', () => {
   const admin = randomUUID(),
     other = randomUUID();
   const config = {
     get: (key: string) =>
       (
         ({
-          'redis.host': '127.0.0.1',
+          'redis.host': host,
           'redis.port': port,
           'accountImport.gridTtlSeconds': 2,
           'accountImport.maxRows': 2,

@@ -55,7 +55,7 @@ services:
         max-file: "3"
 
   backend:
-    image: ${BACKEND_IMAGE:?BACKEND_IMAGE is required}
+    image: ${BACKEND_IMAGE:-ghcr.io/adaptiveplacementtestsystem/backend:main}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -74,10 +74,29 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
       EDUZ_API_KEY: ${EDUZ_API_KEY:?EDUZ_API_KEY is required}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+      AI_CHECK_BASE_URL: ${AI_CHECK_BASE_URL:-}
+      AI_CHECK_API_KEY: ${AI_CHECK_API_KEY:-}
+      AI_CHECK_MODEL: ${AI_CHECK_MODEL:-}
+      AI_GENERATION_MAX_ITEMS: ${AI_GENERATION_MAX_ITEMS:-50}
+      AI_GENERATION_CHUNK_SIZE: ${AI_GENERATION_CHUNK_SIZE:-10}
+      AI_GENERATION_DELAY_MS: ${AI_GENERATION_DELAY_MS:-4500}
+      AI_CHECK_BATCH_SIZE: ${AI_CHECK_BATCH_SIZE:-5}
+      AI_CHECK_DELAY_MS: ${AI_CHECK_DELAY_MS:-2000}
+      AI_ERROR_LOG_FILE: ${AI_ERROR_LOG_FILE:-/tmp/ai-errors.jsonl}
+      AI_REFERENCE_EXAMPLES: ${AI_REFERENCE_EXAMPLES:-5}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-}
+      LITELLM_MODEL: ${LITELLM_MODEL:-}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+      LITELLM_EMBED_MODEL: ${LITELLM_EMBED_MODEL:-${LITELLM_EMBEDDING_MODEL:-gemini-embedding-001}}
+      LITELLM_EMBEDDING_MODEL: ${LITELLM_EMBEDDING_MODEL:-gemini-embedding-001}
+      T2_HARD_THRESHOLD: ${T2_HARD_THRESHOLD:-0.85}
+      T2_SOFT_THRESHOLD: ${T2_SOFT_THRESHOLD:-0.65}
+      T3_SOFT_THRESHOLD: ${T3_SOFT_THRESHOLD:-0.9}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_SECURE: ${SMTP_SECURE:-true}
@@ -90,10 +109,11 @@ services:
       CAT_PRIOR_VARIANCE: ${CAT_PRIOR_VARIANCE:-1.0}
       CAT_QUADRATURE_POINTS: ${CAT_QUADRATURE_POINTS:-41}
       CAT_MAX_ITEMS: ${CAT_MAX_ITEMS:-25}
-      CAT_SE_THRESHOLD: ${CAT_SE_THRESHOLD:-0.35}
+      CAT_SE_THRESHOLD: ${CAT_SE_THRESHOLD:-0.45}
       CAT_OUTLIER_THETA_MIN: ${CAT_OUTLIER_THETA_MIN:--2.5}
       CAT_OUTLIER_THETA_MAX: ${CAT_OUTLIER_THETA_MAX:-1.5}
       CAT_OUTLIER_MIN_ITEMS: ${CAT_OUTLIER_MIN_ITEMS:-8}
+      CAT_OUTLIER_SE_DELTA: ${CAT_OUTLIER_SE_DELTA:-0.01}
       CAT_ITEM_B_MIN: ${CAT_ITEM_B_MIN:--4.0}
       CAT_ITEM_B_MAX: ${CAT_ITEM_B_MAX:-4.0}
       CAT_TOP_N_ITEMS: ${CAT_TOP_N_ITEMS:-5}
@@ -114,6 +134,8 @@ services:
       SEED_STUDENT_PASSWORD: ${SEED_STUDENT_PASSWORD:-}
     networks:
       - internal
+    volumes:
+      - ailogs:/app/logs
     mem_limit: ${BE_MEM_LIMIT:-512m}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -128,7 +150,7 @@ services:
         max-file: "3"
 
   frontend:
-    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE is required}
+    image: ${FRONTEND_IMAGE:-ghcr.io/adaptiveplacementtestsystem/frontend:main}
     restart: unless-stopped
     depends_on:
       backend:
@@ -183,3 +205,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  ailogs:

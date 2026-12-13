@@ -1,6 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaTestSessionRepository } from '../../infrastructure/persistence/prisma-test-session.repository';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
+import { EAP_GRID_POINTS } from '../../../../shared/constants/eap-grid';
 import { StoppingReason } from '../../domain/entities/test-session.entity';
 import { CEFRLevel, CEFRConfidence } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -10,6 +13,7 @@ export class ComputeResultUseCase {
   constructor(
     private readonly sessionRepository: PrismaTestSessionRepository,
     private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   async execute(
@@ -40,17 +44,40 @@ export class ComputeResultUseCase {
       stoppingReason,
     );
 
+    const seThreshold =
+      this.configService?.get<number>('cat.seThreshold') ?? 0.45;
+    const seMediumThreshold =
+      this.configService?.get<number>('cat.seMediumThreshold') ?? 0.6;
+    const outlierThetaMax =
+      this.configService?.get<number>('cat.outlierThetaMax') ?? 1.5;
+    const outlierThetaMin =
+      this.configService?.get<number>('cat.outlierThetaMin') ?? -2.5;
+
     const cefrLevel = this.mapThetaToCEFR(thetaFinal);
     const cefrConfidence =
-      seFinal < 0.35
+      seFinal < seThreshold
         ? CEFRConfidence.HIGH
-        : seFinal < 0.5
+        : seFinal < seMediumThreshold
           ? CEFRConfidence.MEDIUM
           : CEFRConfidence.LOW;
-    const boundaryEffect = thetaFinal > 1.5 || thetaFinal < -2.5;
+    const boundaryEffect =
+      thetaFinal > outlierThetaMax || thetaFinal < outlierThetaMin;
 
     const ci95Lower = parseFloat((thetaFinal - 1.96 * seFinal).toFixed(4));
     const ci95Upper = parseFloat((thetaFinal + 1.96 * seFinal).toFixed(4));
+
+    // Tham số CAT/ngân hàng câu hỏi công bố trong test_metadata (SRS VII, Q-05c).
+    const thetaInit = this.configService?.get<number>('cat.thetaInit') ?? -0.5;
+    const quadraturePoints = EAP_GRID_POINTS;
+    const priorMean = this.configService?.get<number>('cat.priorMean') ?? 0;
+    const priorVariance =
+      this.configService?.get<number>('cat.priorVariance') ?? 1;
+    const itemBankVersion =
+      this.configService?.get<string>('eduz.itemBankVersion') ?? '1.0.0';
+    const testDurationSeconds = this.computeDurationSeconds(
+      session.startedAt,
+      session.completedAt,
+    );
 
     // Thống kê theo kỹ năng: Vocabulary & Grammar
     let vocabTotal = 0;
@@ -78,7 +105,7 @@ export class ComputeResultUseCase {
       if (!topicStats[topicTag]) {
         topicStats[topicTag] = {
           topicTag,
-          skill: skill ?? 'GRAMMAR',
+          skill: resolveErrorPatternSkill(topicTag, skill),
           total: 0,
           correct: 0,
         };
@@ -177,6 +204,12 @@ export class ComputeResultUseCase {
         thetaFinal,
         seFinal,
         stoppingReason,
+        // SRS VII v1 — snake_case, tính từ startedAt/completedAt của phiên (>= 0).
+        test_duration_seconds: testDurationSeconds,
+        theta_init: thetaInit,
+        quadrature_points: quadraturePoints,
+        prior: `N(${priorMean},${priorVariance})`,
+        item_bank_version: itemBankVersion,
       },
       aiRecommendations,
     };
@@ -194,6 +227,22 @@ export class ComputeResultUseCase {
         },
       });
     }
+  }
+
+  /**
+   * Thời lượng làm bài (giây) từ `startedAt` → `completedAt`; clamp >= 0 và
+   * trả 0 khi phiên chưa có mốc bắt đầu (dữ liệu test/legacy).
+   */
+  private computeDurationSeconds(
+    startedAt?: Date | null,
+    completedAt?: Date | null,
+  ): number {
+    if (!startedAt) return 0;
+    const end = completedAt ?? new Date();
+    const seconds = Math.floor(
+      (end.getTime() - new Date(startedAt).getTime()) / 1000,
+    );
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   }
 
   private mapThetaToCEFR(theta: number): CEFRLevel {

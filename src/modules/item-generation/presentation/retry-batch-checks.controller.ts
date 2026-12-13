@@ -33,7 +33,7 @@ export class RetryBatchChecksController {
   async retryGeneration(@Param('id', new ParseUUIDPipe()) id: string) {
     const batch = await this.prisma.itemBatch.findUnique({
       where: { id },
-      select: { status: true, source: true },
+      select: { status: true, source: true, aiCallLimit: true },
     });
     if (!batch) throw new NotFoundException('Không tìm thấy lô');
     if (batch.source !== 'AI_GENERATED' || batch.status !== 'GENERATING')
@@ -64,7 +64,7 @@ export class RetryBatchChecksController {
   async execute(@Param('id', new ParseUUIDPipe()) id: string) {
     const batch = await this.prisma.itemBatch.findUnique({
       where: { id },
-      select: { status: true, source: true },
+      select: { status: true, source: true, aiCallLimit: true },
     });
     if (!batch) throw new NotFoundException('Không tìm thấy lô');
     if (batch.status !== 'CHECKING')
@@ -76,7 +76,7 @@ export class RetryBatchChecksController {
       if (job.lastError === 'AI_BUDGET_EXCEEDED')
         throw new ConflictException({
           code: 'BATCH_BUDGET_EXCEEDED',
-          message: 'Lô đã hết 250 lượt gọi AI.',
+          message: `Lô đã hết ${batch.aiCallLimit ?? 250} lượt gọi AI.`,
         });
       const updated = await this.prisma.itemBatchJob.updateMany({
         where: { id: job.id, status: 'FAILED' },

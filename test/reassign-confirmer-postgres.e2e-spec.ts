@@ -5,12 +5,10 @@ import { ReassignConfirmerUseCase } from '../src/modules/item-generation/applica
 import { ReviewNoticeOutboxWorker } from '../src/modules/item-generation/application/review-notice-outbox.worker';
 import { TeacherReviewUseCase } from '../src/modules/item-generation/application/teacher-review.use-case';
 import { TeacherItemAccess } from '../src/modules/item-bank/application/services/teacher-item-access';
+import { isSafeIsolatedPostgresUrl } from './support/isolated-test-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
+const safe = isSafeIsolatedPostgresUrl(url);
 describe.skipIf(!safe)(
   'confirmer reassignment and outbox on isolated PostgreSQL',
   () => {
@@ -61,6 +59,7 @@ describe.skipIf(!safe)(
     });
     afterAll(async () => {
       await db.itemReviewEvent.deleteMany({ where: { batchId: batch } });
+      await db.reviewNoticeOutbox.deleteMany({ where: { batchId: batch } });
       await db.item.deleteMany({ where: { batchId: batch } });
       await db.itemBatch.deleteMany({ where: { id: batch } });
       await db.user.deleteMany({

@@ -1,4 +1,8 @@
 import { LlmClient, LlmResult } from '../domain/llm-client';
+import {
+  extractProviderErrorSnippet,
+  logAiProviderError,
+} from './ai-error-logger';
 import { openAiCompatibleUrl } from './openai-compatible-url';
 
 export interface LiteLlmConfig {
@@ -76,7 +80,18 @@ export class LiteLlmClient implements LlmClient {
           redirect: 'error',
         },
       );
-      if (!response.ok) throw new Error(`LITELLM_HTTP_${response.status}`);
+      if (!response.ok) {
+        const raw = await response.text().catch(() => '');
+        logAiProviderError({
+          endpoint: 'chat/completions',
+          baseUrl: this.config.baseUrl,
+          model: this.config.model,
+          errorCode: `LITELLM_HTTP_${response.status}`,
+          httpStatus: response.status,
+          providerDetail: extractProviderErrorSnippet(raw),
+        });
+        throw new Error(`LITELLM_HTTP_${response.status}`);
+      }
       const reader = response.body?.getReader();
       if (!reader) throw new Error('LITELLM_RESPONSE_INVALID');
       const chunks: Uint8Array[] = [];
@@ -124,6 +139,17 @@ export class LiteLlmClient implements LlmClient {
       const content = first?.message?.content;
       if (!first || !first.message) throw new Error('LITELLM_RESPONSE_INVALID');
       if (first.finish_reason !== 'stop' || first.message.refusal) {
+        logAiProviderError({
+          endpoint: 'chat/completions',
+          baseUrl: this.config.baseUrl,
+          model: this.config.model,
+          errorCode: 'LITELLM_RESPONSE_INCOMPLETE',
+          finishReason:
+            typeof first.finish_reason === 'string'
+              ? first.finish_reason
+              : 'unknown',
+          providerDetail: first.message.refusal ? 'refusal' : undefined,
+        });
         throw new Error('LITELLM_RESPONSE_INCOMPLETE');
       }
       if (

@@ -1,12 +1,16 @@
 import {
   Injectable,
+  Optional,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
+import { resolveErrorPatternSkill } from '../../../../shared/utils/error-pattern-skill.util';
 import { SessionStatus } from '../../domain/entities/test-session.entity';
 import { UserRole } from '../../../auth/domain/enums/user-role.enum';
+import { SessionCleanupService } from '../services/session-cleanup.service';
 
 export interface SessionResultDto {
   sessionId: string;
@@ -29,7 +33,13 @@ export interface SessionResultDto {
 
 @Injectable()
 export class GetSessionResultUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly sessionCleanupService?: SessionCleanupService,
+    @Optional()
+    private readonly configService?: ConfigService,
+  ) {}
 
   async execute(
     sessionId: string,
@@ -39,7 +49,8 @@ export class GetSessionResultUseCase {
     const session = await this.prisma.testSession.findUnique({
       where: { id: sessionId },
       include: {
-        responses: true,
+        // lastResponse phải là câu trả lời cuối cùng -> sắp xếp tăng dần.
+        responses: { orderBy: { answeredAt: 'asc' } },
       },
     });
 
@@ -47,13 +58,41 @@ export class GetSessionResultUseCase {
       throw new NotFoundException('Không tìm thấy phiên làm bài');
     }
 
-    if (userRole === UserRole.STUDENT && session.studentId !== userId) {
+    // SRS X + quyết định Q2 (11/12/2026): chỉ chính SV chủ phiên xem kết quả;
+    // GV/Admin xem kết quả qua placement-profiles.
+    if (userRole !== UserRole.STUDENT || session.studentId !== userId) {
       throw new ForbiddenException(
         'Bạn không có quyền truy cập kết quả bài thi này',
       );
     }
 
-    if (session.status !== SessionStatus.COMPLETED) {
+    let currentSession = session;
+
+    // Issue #22 (STU_010): client gọi ngay tại 00:00 nên PHẢI bỏ qua grace
+    // period để tự chốt phiên quá hạn thay vì trả 400 sai.
+    if (
+      currentSession.status === SessionStatus.IN_PROGRESS &&
+      currentSession.expiresAt &&
+      Date.now() >= currentSession.expiresAt.getTime() &&
+      this.sessionCleanupService
+    ) {
+      await this.sessionCleanupService.cleanupIfExpired(currentSession, {
+        ignoreGracePeriod: true,
+      });
+
+      // Đọc lại trạng thái sau khi lazy cleanup (COMPLETED hoặc ABANDONED).
+      const refreshed = await this.prisma.testSession.findUnique({
+        where: { id: sessionId },
+        include: {
+          responses: { orderBy: { answeredAt: 'asc' } },
+        },
+      });
+      if (refreshed) {
+        currentSession = refreshed;
+      }
+    }
+
+    if (currentSession.status !== SessionStatus.COMPLETED) {
       throw new BadRequestException('Phiên làm bài chưa hoàn thành');
     }
 
@@ -67,14 +106,19 @@ export class GetSessionResultUseCase {
       );
     }
 
-    const durationSeconds = session.completedAt
+    const durationSeconds = currentSession.completedAt
       ? Math.round(
-          (session.completedAt.getTime() - session.startedAt.getTime()) / 1000,
+          (currentSession.completedAt.getTime() -
+            currentSession.startedAt.getTime()) /
+            1000,
         )
       : 0;
 
-    const thetaFinal = session.thetaFinal ?? profile.theta ?? 0;
-    const seFinal = session.seFinal ?? profile.standardError ?? 0.35;
+    const priorSD = Math.sqrt(
+      this.configService?.get<number>('cat.priorVariance') ?? 1.0,
+    );
+    const thetaFinal = currentSession.thetaFinal ?? profile.theta ?? 0;
+    const seFinal = currentSession.seFinal ?? profile.standardError ?? priorSD;
     const ci95Lower = parseFloat((thetaFinal - 1.96 * seFinal).toFixed(4));
     const ci95Upper = parseFloat((thetaFinal + 1.96 * seFinal).toFixed(4));
 
@@ -95,7 +139,7 @@ export class GetSessionResultUseCase {
       : [];
     const errorPatterns = rawErrorPatterns.map((e, index) => {
       const topicTag = e.topicTag ?? e.topic ?? `Chủ điểm ${index + 1}`;
-      const skill = e.skill ?? 'GRAMMAR';
+      const skill = resolveErrorPatternSkill(topicTag, e.skill);
       const itemsAttempted =
         typeof e.itemsAttempted === 'number'
           ? e.itemsAttempted
@@ -127,10 +171,10 @@ export class GetSessionResultUseCase {
     });
 
     return {
-      sessionId: session.id,
-      status: session.status,
-      thetaFinal: session.thetaFinal,
-      seFinal: session.seFinal,
+      sessionId: currentSession.id,
+      status: currentSession.status,
+      thetaFinal: currentSession.thetaFinal,
+      seFinal: currentSession.seFinal,
       cefrLevel: profile.cefrLevel,
       confidenceLevel: profile.cefrConfidence,
       boundaryEffect: profile.boundaryEffect,
@@ -138,11 +182,11 @@ export class GetSessionResultUseCase {
         ci95Lower,
         ci95Upper,
       ],
-      totalItems: session.responses.length,
-      startedAt: session.startedAt,
-      completedAt: session.completedAt,
+      totalItems: currentSession.responses.length,
+      startedAt: currentSession.startedAt,
+      completedAt: currentSession.completedAt,
       durationSeconds,
-      stoppingReason: session.stoppingReason,
+      stoppingReason: currentSession.stoppingReason,
       skillProfiles,
       errorPatterns,
       aiRecommendations: (profile.aiRecommendations as string[]) ?? [],

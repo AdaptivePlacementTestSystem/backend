@@ -17,12 +17,11 @@ import { CheckSemanticDuplicatesUseCase } from '../src/modules/item-generation/a
 import { CheckIndependentAnswerUseCase } from '../src/modules/item-generation/application/check-independent-answer.use-case';
 import { RunBatchChecksUseCase } from '../src/modules/item-generation/application/run-batch-checks.use-case';
 import { contentFingerprint } from '../src/modules/item-generation/domain/content-fingerprint';
+import { isSafeIsolatedPostgresUrl } from './support/isolated-test-env';
+import { stubAiProviderEnv } from './support/stub-ai-provider-env';
 
 const url = process.env.Q1Q8_TEST_DATABASE_URL ?? '';
-const safe =
-  /^postgresql:\/\/[^@]+@127\.0\.0\.1:63655\/apt_ai_review_[0-9a-f]{8}\?schema=public$/.test(
-    url,
-  );
+const safe = isSafeIsolatedPostgresUrl(url);
 describe.skipIf(!safe)(
   'background C2 on isolated PostgreSQL with fake providers',
   () => {
@@ -81,6 +80,8 @@ describe.skipIf(!safe)(
       vi.unstubAllEnvs();
     });
     afterAll(async () => {
+      await db.itemReviewEvent.deleteMany({ where: { batchId: batch } });
+      await db.itemBatchJob.deleteMany({ where: { batchId: batch } });
       await db.itemCheckResult.deleteMany({
         where: { item: { batchId: batch } },
       });
@@ -90,9 +91,7 @@ describe.skipIf(!safe)(
       await db.$disconnect();
     });
     it('runs C2 and commits a completed job', async () => {
-      vi.stubEnv('LITELLM_BASE_URL', 'https://example.invalid');
-      vi.stubEnv('LITELLM_API_KEY', 'fake');
-      vi.stubEnv('LITELLM_MODEL', 'fake');
+      stubAiProviderEnv();
       vi.stubGlobal(
         'fetch',
         vi.fn().mockImplementation(

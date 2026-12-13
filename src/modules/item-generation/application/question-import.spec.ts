@@ -39,7 +39,7 @@ const valid = [
   0,
 ];
 describe('nhập câu hỏi Excel', () => {
-  it('tạo mẫu Excel đúng tiêu đề và không chứa câu hỏi', async () => {
+  it('tạo mẫu Excel đúng tiêu đề và chứa 2 dòng ví dụ hợp lệ', async () => {
     const parser = new ParseQuestionSpreadsheetUseCase();
     const buffer = await parser.template();
     const result = await parser.execute({
@@ -47,7 +47,12 @@ describe('nhập câu hỏi Excel', () => {
       size: buffer.length,
       originalname: 'template.xlsx',
     });
-    expect(result).toEqual({ rows: [], rejected: [] });
+    expect(result.rejected).toEqual([]);
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows.map((r) => r.candidate.skill)).toEqual([
+      'VOCABULARY',
+      'GRAMMAR',
+    ]);
   });
   it('rejects archives that expand beyond the size limit', async () => {
     const zip = new JSZip();

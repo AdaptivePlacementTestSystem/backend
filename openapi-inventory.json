@@ -55,6 +55,11 @@
     "contract": "documented"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/exam-rounds/{id}/participants",
+    "contract": "documented"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/exam-rounds/{id}/participants/{studentId}",
     "contract": "documented"
@@ -107,11 +112,6 @@
   {
     "method": "GET",
     "path": "/api/v1/exam-rounds/mine",
-    "contract": "documented"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/explanations/items/{itemId}",
     "contract": "documented"
   },
   {
@@ -247,11 +247,6 @@
   {
     "method": "GET",
     "path": "/api/v1/items/{id}",
-    "contract": "documented"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/items/generate-explanation",
     "contract": "documented"
   },
   {

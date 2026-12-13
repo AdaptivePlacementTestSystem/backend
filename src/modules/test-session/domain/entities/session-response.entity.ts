@@ -1,3 +1,5 @@
+import { Skill } from '../../../item-bank/domain/enums/skill.enum';
+
 /**
  * Domain Entity SessionResponse — đại diện cho 1 câu trả lời trong phiên làm bài.
  */
@@ -13,5 +15,6 @@ export class SessionResponseEntity {
     public readonly responseTimeMs: number | null = null,
     public readonly answeredAt: Date = new Date(),
     public readonly irtB: number = 0,
+    public readonly skill: Skill | null = null,
   ) {}
 }

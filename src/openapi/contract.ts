@@ -83,8 +83,6 @@ export function createOpenApiDocument(
       '/item-batches/import/save',
       '/items',
       '/items/{id}',
-      '/items/generate-explanation',
-      '/explanations/items/{itemId}',
       '/placement-profiles/{studentCode}',
       '/placement-profiles/{studentCode}/history',
       '/placement-profiles/{studentCode}/eduz-export',

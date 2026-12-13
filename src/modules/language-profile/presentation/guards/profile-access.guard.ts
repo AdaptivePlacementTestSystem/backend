@@ -27,15 +27,20 @@ export class ProfileAccessGuard implements CanActivate {
     }
 
     if (studentCode === 'me') {
+      // 'me' là định danh tự thân của sinh viên, không phải đường tắt cho GV/Admin (Q-06b).
+      if (user.role !== UserRole.STUDENT) {
+        throw new ForbiddenException(
+          'Chỉ sinh viên mới có thể xem hồ sơ cá nhân',
+        );
+      }
       request.targetStudent = { userId: user.sub };
       return true;
     }
 
     const target = await this.targetLookup.findStudentByCode(studentCode);
     if (!target) {
-      throw new NotFoundException(
-        `Không tìm thấy sinh viên có mã: ${studentCode}`,
-      );
+      // QĐ #32: 404 thống nhất để không thể dò MSSV tồn tại.
+      throw new NotFoundException('Không tìm thấy hồ sơ sinh viên');
     }
 
     const decision = ProfileAccessPolicy.canView(
@@ -47,9 +52,8 @@ export class ProfileAccessGuard implements CanActivate {
     );
 
     if (!decision.allowed) {
-      throw new ForbiddenException(
-        decision.reason || 'Không có quyền truy cập hồ sơ này',
-      );
+      // QĐ #32: SV xem hồ sơ SV khác cũng trả 404, không 403 (chống dò MSSV).
+      throw new NotFoundException('Không tìm thấy hồ sơ sinh viên');
     }
 
     request.targetStudent = target;

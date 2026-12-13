@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { UserRole } from '../../../auth/domain/enums/user-role.enum';
+import { ErrorCode } from '@apt/shared-types';
 
 export interface ExamRoundDetailDto {
   id: string;
@@ -57,9 +58,10 @@ export class GetExamRoundDetailUseCase {
       });
 
       if (!isParticipant) {
-        throw new ForbiddenException(
-          'Bạn không thuộc danh sách thí sinh của kỳ thi này',
-        );
+        throw new ForbiddenException({
+          code: ErrorCode.NOT_IN_ROUND,
+          message: 'Bạn không thuộc danh sách thi của kỳ này.',
+        });
       }
     }
 

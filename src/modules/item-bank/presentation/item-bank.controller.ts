@@ -1,20 +1,14 @@
 ﻿import {
-  Body,
   Controller,
   ForbiddenException,
   Get,
   NotFoundException,
   Param,
-  Post,
+  ParseUUIDPipe,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiCreatedResponse,
-  ApiOkResponse,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
   CEFRLevel,
   ErrorCode,
@@ -32,9 +26,7 @@ import { RolesGuard } from '../../../shared/guards/roles.guard';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import { ItemService } from '../application/services/item.service';
 import { TeacherItemAccess } from '../application/services/teacher-item-access';
-import { GenerateExplanationDto } from '../application/use-cases/generate-explanation.use-case';
 import {
-  ExplanationResponseDto,
   ItemDetailResponseDto,
   PagedItemsResponseDto,
 } from './item-response.dto';
@@ -73,7 +65,11 @@ export class ItemBankController {
     @Query('limit') limit?: string,
   ) {
     const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit || '10', 10) || 10);
+    // Cap limit 1..100 (mặc định 10) để chặn truy vấn quá lớn từ client (SRS X).
+    const parsedLimit = parseInt(limit ?? '', 10);
+    const limitNum = Number.isFinite(parsedLimit)
+      ? Math.min(100, Math.max(1, parsedLimit))
+      : 10;
     const offset = (pageNum - 1) * limitNum;
 
     const visibleIds =
@@ -97,18 +93,11 @@ export class ItemBankController {
     return result ? { data: result.items, total: result.total } : result;
   }
 
-  @Post('generate-explanation')
-  @ApiCreatedResponse({ type: ExplanationResponseDto })
-  @Roles(UserRole.TEACHER, UserRole.ADMIN)
-  async generateExplanation(@Body() dto: GenerateExplanationDto) {
-    return this.itemService.generateExplanation(dto);
-  }
-
   @Get(':id')
   @ApiOkResponse({ type: ItemDetailResponseDto })
   @Roles(UserRole.TEACHER, UserRole.ADMIN)
   async getItem(
-    @Param('id') idOrUser: string | JwtPayload,
+    @Param('id', ParseUUIDPipe) idOrUser: string | JwtPayload,
     @CurrentUser() userOrId?: JwtPayload | string,
   ) {
     const user = (

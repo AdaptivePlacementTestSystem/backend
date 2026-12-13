@@ -4,7 +4,7 @@ import { GenerateClassReportUseCase } from './application/use-cases/generate-cla
 import { GetClassErrorPatternsUseCase } from './application/use-cases/get-class-error-patterns.use-case';
 import { ExportCsvUseCase } from './application/use-cases/export-csv.use-case';
 import { GetSystemOverviewUseCase } from './application/use-cases/get-system-overview.use-case';
-import { GetErrorPatternsUseCase } from './application/use-cases/get-error-patterns.use-case';
+import { ListReportExamRoundsUseCase } from './application/use-cases/list-report-exam-rounds.use-case';
 
 @Module({
   controllers: [ReportingController],
@@ -13,7 +13,7 @@ import { GetErrorPatternsUseCase } from './application/use-cases/get-error-patte
     GetClassErrorPatternsUseCase,
     ExportCsvUseCase,
     GetSystemOverviewUseCase,
-    GetErrorPatternsUseCase,
+    ListReportExamRoundsUseCase,
   ],
   exports: [
     GenerateClassReportUseCase,

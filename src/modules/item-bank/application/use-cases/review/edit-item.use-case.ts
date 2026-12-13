@@ -5,6 +5,8 @@ import {
   BadRequestException,
   ConflictException,
   UnprocessableEntityException,
+  Optional,
+  Inject,
 } from '@nestjs/common';
 import { PrismaService } from '../../../../../shared/prisma/prisma.service';
 import {
@@ -12,16 +14,36 @@ import {
   ReviewItemDetailDto,
   OptionMap,
 } from '../../dto/teacher-review.dto';
-import { ItemStatus, ItemBatchStatus, ErrorCode } from '@apt/shared-types';
+import {
+  ItemStatus,
+  ItemBatchStatus,
+  ItemBatchSource,
+  ErrorCode,
+} from '@apt/shared-types';
 import * as crypto from 'crypto';
 import { lockAndAssertBatchInReview } from './batch-review-helper';
+import { contentFingerprint } from '../../../../item-generation/domain/content-fingerprint';
+import { classifySimilarity } from '../../../../item-generation/domain/text-similarity';
+import { readT2Thresholds } from '../../../../item-generation/domain/duplicate-config';
+import {
+  ITEM_DUPLICATE_DETECTOR,
+  ItemDuplicateDetector,
+} from '../../../domain/item-duplicate-detector.interface';
 
-export function computeItemContentHash(
+const normalizeContent = (content: string | null | undefined) =>
+  (content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * @deprecated Hash legacy do EditItemUseCase tự sinh trước đây
+ * (`${content}###${options}###${explanation}`). Giữ lại để truy vấn các bản ghi
+ * cũ chưa được migrate sang `contentFingerprint` chuẩn.
+ */
+export function computeLegacyItemContentHash(
   content: string,
   options?: OptionMap,
   explanation?: string,
 ): string {
-  const normContent = (content || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normContent = normalizeContent(content);
   const optStr = options
     ? ['A', 'B', 'C', 'D']
         .map(
@@ -30,7 +52,7 @@ export function computeItemContentHash(
         )
         .join('|')
     : '';
-  const normExp = (explanation || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const normExp = normalizeContent(explanation);
   return crypto
     .createHash('sha256')
     .update(`${normContent}###${optStr}###${normExp}`)
@@ -39,7 +61,12 @@ export function computeItemContentHash(
 
 @Injectable()
 export class EditItemUseCase {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(ITEM_DUPLICATE_DETECTOR)
+    private readonly duplicateDetector?: ItemDuplicateDetector,
+  ) {}
 
   async execute(
     teacherId: string,
@@ -49,7 +76,7 @@ export class EditItemUseCase {
     const item = await this.prisma.item.findUnique({
       where: { id: itemId },
       include: {
-        batch: { select: { id: true, status: true } },
+        batch: { select: { id: true, status: true, source: true } },
         explanation: true,
         checkResults: true,
       },
@@ -118,31 +145,90 @@ export class EditItemUseCase {
     const finalOptions = dto.options
       ? (dto.options as OptionMap)
       : (item.options as unknown as OptionMap);
+    const finalCorrectAnswer = dto.correctAnswer
+      ? dto.correctAnswer.toUpperCase()
+      : item.correctAnswer;
     const finalExplanation =
       dto.explanation !== undefined
         ? dto.explanation.trim()
         : item.explanation?.content || '';
-    const newContentHash = computeItemContentHash(
+    // Hash chuẩn dùng chung toàn hệ thống (C1/C2/C3 và EditItem) — Issue #21.
+    const newContentHash = contentFingerprint({
+      content: finalContent,
+      options: finalOptions as unknown as Record<string, string>,
+      correctAnswer: finalCorrectAnswer,
+      explanation: finalExplanation,
+    });
+    // Hash legacy (dữ liệu cũ chưa migrate) để vẫn chặn được trùng lặp.
+    const legacyContentHash = computeLegacyItemContentHash(
       finalContent,
       finalOptions,
       finalExplanation,
     );
+    const normalizedFinalContent = normalizeContent(finalContent);
 
-    // T1 duplicate check (BR-27): kiểm tra trùng hash với các câu khác không bị loại
-    const duplicate = await this.prisma.item.findFirst({
+    // T1 duplicate check (BR-27): kiểm tra trùng hash với các câu khác không bị loại.
+    // - Khớp contentHash chuẩn (contentFingerprint) hoặc hash legacy.
+    // - Hoặc trùng nguyên văn nội dung câu hỏi `content` (không phân biệt hoa/thường).
+    let duplicate = await this.prisma.item.findFirst({
       where: {
         id: { not: itemId },
-        contentHash: newContentHash,
         status: { notIn: [ItemStatus.REJECTED, ItemStatus.AI_REJECTED] },
+        OR: [
+          { contentHash: { in: [newContentHash, legacyContentHash] } },
+          { content: { equals: finalContent, mode: 'insensitive' } },
+        ],
       },
       select: { id: true },
     });
+
+    // Fallback: bắt trường hợp `content` chỉ khác nhau về khoảng trắng
+    // (DB `equals` không chuẩn hóa được whitespace).
+    if (!duplicate) {
+      const candidates = await this.prisma.item.findFirst({
+        where: {
+          id: { not: itemId },
+          status: { notIn: [ItemStatus.REJECTED, ItemStatus.AI_REJECTED] },
+          content: {
+            contains: normalizedFinalContent,
+            mode: 'insensitive',
+          },
+        },
+        select: { id: true, content: true },
+      });
+      if (
+        candidates &&
+        normalizeContent(candidates.content) === normalizedFinalContent
+      ) {
+        duplicate = { id: candidates.id };
+      }
+    }
 
     if (duplicate) {
       throw new UnprocessableEntityException({
         code: ErrorCode.DUPLICATE_AFTER_EDIT,
         message:
           'Nội dung câu hỏi sau khi chỉnh sửa bị trùng lặp với câu hỏi khác trong hệ thống.',
+      });
+    }
+
+    // Sau T1: chạy T2 (gần trùng). HARD chặn 422; SOFT cho lưu + gắn cờ cảnh báo.
+    const duplicateMatch = this.duplicateDetector
+      ? await this.duplicateDetector.findNearest(finalContent, itemId)
+      : null;
+    const duplicateLevel = duplicateMatch
+      ? classifySimilarity(duplicateMatch.score, readT2Thresholds())
+      : 'NONE';
+
+    if (duplicateMatch && duplicateLevel === 'HARD') {
+      throw new UnprocessableEntityException({
+        code: ErrorCode.DUPLICATE_AFTER_EDIT,
+        message:
+          'Nội dung câu hỏi sau khi chỉnh sửa gần trùng với câu hỏi khác trong hệ thống (độ tương đồng cao).',
+        details: {
+          matchedItemId: duplicateMatch.id,
+          similarity: duplicateMatch.score,
+        },
       });
     }
 
@@ -181,9 +267,7 @@ export class EditItemUseCase {
         data: {
           content: finalContent,
           options: finalOptions as any,
-          correctAnswer: dto.correctAnswer
-            ? dto.correctAnswer.toUpperCase()
-            : item.correctAnswer,
+          correctAnswer: finalCorrectAnswer,
           contentHash: newContentHash,
           firstReview: updatedFirstReview,
         },
@@ -213,10 +297,40 @@ export class EditItemUseCase {
           });
         }
       }
+
+      // T2 SOFT: lưu cảnh báo gần trùng để GV B / Admin thấy khi xem lại (R20, DG-04).
+      // Xoá cờ T2 cũ trước khi ghi cờ mới để tránh tích luỹ bản ghi trùng lặp
+      // và để câu đã hết gần trùng (score < 0.65) không còn cảnh báo cũ.
+      if (this.duplicateDetector) {
+        await tx.itemCheckResult.deleteMany({
+          where: {
+            itemId,
+            level: 'SOFT',
+            reasonCodes: { equals: ['DUPLICATE_NEAR_SUSPECT'] },
+          },
+        });
+      }
+
+      if (duplicateMatch && duplicateLevel === 'SOFT') {
+        await tx.itemCheckResult.create({
+          data: {
+            itemId,
+            checkpoint:
+              item.batch?.source === ItemBatchSource.IMPORTED ? 'C2' : 'C1',
+            contentHash: newContentHash,
+            level: 'SOFT',
+            reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+            suspectedDuplicateId: duplicateMatch.id,
+          },
+        });
+      }
     });
 
     const [updated, refreshedExplanation] = await Promise.all([
-      this.prisma.item.findUniqueOrThrow({ where: { id: itemId } }),
+      this.prisma.item.findUniqueOrThrow({
+        where: { id: itemId },
+        include: { checkResults: true },
+      }),
       this.prisma.explanation.findUnique({ where: { itemId } }),
     ]);
 
@@ -239,7 +353,7 @@ export class EditItemUseCase {
         originalSnapshot,
       },
       hasEdited: true,
-      flags: item.checkResults.map((cr) => ({
+      flags: (updated.checkResults ?? []).map((cr) => ({
         level: cr.level,
         reasonCodes: cr.reasonCodes,
         suspectedDuplicateId: cr.suspectedDuplicateId,

@@ -56,7 +56,6 @@ export const configuration = () => ({
   jwt: {
     secret: process.env.JWT_SECRET,
     expiresIn: process.env.JWT_EXPIRES_IN ?? '1h',
-    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
   },
 
   /**
@@ -67,9 +66,13 @@ export const configuration = () => ({
     thetaInit: parseFloat(process.env.CAT_THETA_INIT ?? '-0.5'), // θ₀ — chỉ ảnh hưởng câu đầu tiên
     priorMean: parseFloat(process.env.CAT_PRIOR_MEAN ?? '0.0'), // Prior N(μ,σ²) cho EAP
     priorVariance: parseFloat(process.env.CAT_PRIOR_VARIANCE ?? '1.0'),
-    quadraturePoints: parseInt(process.env.CAT_QUADRATURE_POINTS ?? '41', 10), // [-4,+4], bước 0.2
+    quadraturePoints: 41, // D-05: bất biến, xem shared/constants/eap-grid.ts (không đọc env)
     maxItems: parseInt(process.env.CAT_MAX_ITEMS ?? '25', 10),
-    seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.35'), // điều kiện dừng SE < 0.35
+    seThreshold: parseFloat(process.env.CAT_SE_THRESHOLD ?? '0.45'), // điều kiện dừng SE < 0.45 (DC-46)
+    // Ngưỡng trên cho CEFRConfidence.MEDIUM (0.45 <= SE < 0.60; SE >= 0.60 -> LOW)
+    seMediumThreshold: parseFloat(
+      process.env.CAT_SE_MEDIUM_THRESHOLD ?? '0.60',
+    ),
     // Outlier Early Stop (ngưỡng năng lực θ sau >= 8 câu, SRS Mục 4.5)
     outlierThetaMin: parseFloat(
       process.env.CAT_OUTLIER_THETA_MIN ??
@@ -87,6 +90,8 @@ export const configuration = () => ({
         '8',
       10,
     ),
+    // Ngưỡng hội tụ ΔSE cho Outlier Early Stop (ΔSE < 0.01 trong 3 câu liên tiếp, SRS Mục 4.5 & DC-46)
+    outlierSeDelta: parseFloat(process.env.CAT_OUTLIER_SE_DELTA ?? '0.01'),
     // Giữ tương thích ngược với cấu hình cũ
     boundaryBMin: parseFloat(
       process.env.CAT_OUTLIER_THETA_MIN ??
@@ -116,11 +121,18 @@ export const configuration = () => ({
 
   gemini: {
     apiKey: process.env.GEMINI_API_KEY,
-    model: process.env.GEMINI_MODEL ?? 'gemini-1.5-flash',
+    model: process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite',
   },
 
   eduz: {
     apiKey: process.env.EDUZ_API_KEY, // M2M API Key — không phải JWT
+    // Phiên bản ngân hàng câu hỏi công bố trong test_metadata (SRS VII, Q-05c).
+    // EDUZ_ITEM_BANK_VERSION được ưu tiên theo tài liệu; ITEM_BANK_VERSION là
+    // tên cũ giữ tương thích ngược.
+    itemBankVersion:
+      process.env.EDUZ_ITEM_BANK_VERSION ??
+      process.env.ITEM_BANK_VERSION ??
+      '1.0.0',
   },
 
   mail: {

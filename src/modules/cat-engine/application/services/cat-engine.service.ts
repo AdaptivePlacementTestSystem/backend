@@ -30,12 +30,18 @@ export class CatEngineService implements ICATEngineDomainService {
     private readonly checkStoppingCriterionUseCase: CheckStoppingCriterionUseCase,
   ) {}
 
-  pickNextSkill(lastSkillPicked: Skill | null): Skill {
-    return this.pickNextSkillUseCase.execute(lastSkillPicked);
+  pickNextSkill(
+    lastSkillPicked: Skill | null,
+    randomSource?: () => number,
+  ): Skill {
+    return this.pickNextSkillUseCase.execute(lastSkillPicked, randomSource);
   }
 
-  selectNextItem(candidates: ItemEntity[]): ItemEntity | null {
-    return this.selectNextItemUseCase.execute(candidates);
+  selectNextItem(
+    candidates: ItemEntity[],
+    randomSource?: () => number,
+  ): ItemEntity | null {
+    return this.selectNextItemUseCase.execute(candidates, randomSource);
   }
 
   computeEAP(responses: ItemResponseInput[]): AbilityEstimateEntity {

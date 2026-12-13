@@ -25,7 +25,20 @@ export class TeacherItemAccess {
   }
 
   async assertAllowed(userId: string, itemId: string) {
-    if (!(await this.allowedIds(userId)).includes(itemId))
-      throw new ForbiddenException('Câu hỏi không thuộc phân công');
+    const ownIds = await this.allowedIds(userId);
+    if (ownIds.includes(itemId)) return;
+
+    if (ownIds.length > 0 && this.prisma.itemCheckResult?.findFirst) {
+      const suspectedRef = await this.prisma.itemCheckResult.findFirst({
+        where: {
+          itemId: { in: ownIds },
+          suspectedDuplicateId: itemId,
+        },
+        select: { id: true },
+      });
+      if (suspectedRef) return;
+    }
+
+    throw new ForbiddenException('Câu hỏi không thuộc phân công');
   }
 }

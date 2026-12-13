@@ -9,6 +9,7 @@ import { readT2Thresholds } from '../domain/duplicate-config';
 
 /**
  * Import vào ngân hàng: SECOND_APPROVED -> FINAL_APPROVED (approved_by, approved_at, calibrated=false).
+ * Chặn tuyệt đối khi còn câu DRAFT/FIRST_APPROVED (D-01).
  * Chặn khi còn câu có cờ mềm C3 chưa được Admin quyết định. Lô -> DONE; không câu nào được import thì -> FAILED.
  */
 @Injectable()
@@ -26,6 +27,14 @@ export class ImportBatchUseCase {
           if (!batch) throw new NotFoundException('Không tìm thấy lô');
           if (!['FINAL_CHECKED', 'PARTIALLY_IMPORTED'].includes(batch.status))
             throw new ConflictException('Chỉ import lô đã kiểm lần cuối');
+          // D-01: chặn tuyệt đối nếu còn câu chưa qua đủ hai vòng duyệt.
+          const unfinished = await tx.item.count({
+            where: { batchId, status: { in: ['DRAFT', 'FIRST_APPROVED'] } },
+          });
+          if (unfinished > 0)
+            throw new ConflictException(
+              `Còn ${unfinished} câu chưa duyệt xong (DRAFT/FIRST_APPROVED); không thể import`,
+            );
           const changedBank = await tx.item.findFirst({
             where: {
               status: 'FINAL_APPROVED',

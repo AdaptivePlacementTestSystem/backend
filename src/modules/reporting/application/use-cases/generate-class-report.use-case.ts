@@ -5,6 +5,7 @@ import {
   ClassReportEntity,
   CEFRDistribution,
 } from '../../domain/entities/class-report.entity';
+import { LATEST_PROFILE_PER_STUDENT } from '../queries/latest-profile.query';
 
 @Injectable()
 export class GenerateClassReportUseCase {
@@ -31,6 +32,7 @@ export class GenerateClassReportUseCase {
 
     const profiles = await this.prisma.languageProfile.findMany({
       where,
+      ...LATEST_PROFILE_PER_STUDENT,
       select: {
         cefrLevel: true,
         theta: true,
