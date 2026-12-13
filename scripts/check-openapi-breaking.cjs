@@ -186,6 +186,8 @@ const ALLOWLIST_PREFIXES = [
   'GET /api/v1/explanations/items/{itemId}: operation removed',
   // Wave 3 (Q-05 PA-A, SRS VII Schema v1): upgraded EduZ export payload; FE synchronized in Wave 3 PR.
   'GET /api/v1/placement-profiles/{studentCode}/eduz-export response 200.',
+  // Q5 (11/12/2026): gỡ endpoint sinh lời giải lẻ sau khi đồng bộ FE gỡ lời gọi; lời giải sinh kèm câu hỏi ở item-generation.
+  'POST /api/v1/items/generate-explanation: operation removed',
 ];
 
 if (require.main === module) {

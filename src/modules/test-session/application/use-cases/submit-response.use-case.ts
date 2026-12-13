@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ItemStatus } from '@apt/shared-types';
+import { ErrorCode, ItemStatus } from '@apt/shared-types';
 import {
   SessionStatus,
   StoppingReason,
@@ -80,9 +80,10 @@ export class SubmitResponseUseCase {
         );
       }
       if (cacheState.currentItemId !== dto.itemId) {
-        throw new BadRequestException(
-          'Câu hỏi nộp không khớp với câu hỏi hiện tại',
-        );
+        throw new BadRequestException({
+          code: ErrorCode.SESSION_ITEM_MISMATCH,
+          message: 'Câu hỏi nộp không khớp với câu hỏi hiện tại',
+        });
       }
     }
 
