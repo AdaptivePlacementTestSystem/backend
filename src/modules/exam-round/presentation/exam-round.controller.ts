@@ -24,6 +24,8 @@ import {
 import {
   addParticipantRequest,
   addParticipantResponse,
+  addParticipantsBulkRequest,
+  addParticipantsBulkResponse,
   participantsResponse,
   roundRecord,
   roundListRecord,
@@ -39,6 +41,7 @@ import {
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import { AdminExamRoundsUseCase } from '../application/use-cases/admin-exam-rounds.use-case';
 import { AddParticipantDto } from '../application/dto/add-participant.dto';
+import { AddParticipantsBulkDto } from '../application/dto/add-participants-bulk.dto';
 import { CreateExamRoundDto } from '../application/dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../application/dto/update-exam-round.dto';
 import { ParticipantsQueryDto } from '../application/dto/participants-query.dto';
@@ -211,6 +214,17 @@ export class ExamRoundController {
     @Body() dto: AddParticipantDto,
   ) {
     return this.adminExamRoundsUseCase.addParticipant(id, dto);
+  }
+
+  @Post(':id/participants/bulk')
+  @ApiBody({ schema: addParticipantsBulkRequest })
+  @ApiCreatedResponse({ schema: addParticipantsBulkResponse })
+  @Roles(UserRole.ADMIN)
+  addParticipantsBulk(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddParticipantsBulkDto,
+  ) {
+    return this.adminExamRoundsUseCase.addParticipantsBulk(id, dto);
   }
 
   @Delete(':id/participants/:studentId')
