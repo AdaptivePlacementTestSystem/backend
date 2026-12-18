@@ -33,6 +33,7 @@ export function createOpenApiDocument(
       '/exam-rounds/{id}/publish',
       '/exam-rounds/{id}/close',
       '/exam-rounds/{id}/participants',
+      '/exam-rounds/{id}/participants/bulk',
       '/exam-rounds/{id}/participants/{studentId}',
       '/exam-rounds/{id}/participants/export',
       '/exam-rounds/{roundId}/participants/import/upload',

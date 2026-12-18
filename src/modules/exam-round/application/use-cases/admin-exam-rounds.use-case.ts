@@ -5,15 +5,31 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { ExamRoundStatus, UserRole } from '@apt/shared-types';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { AddParticipantDto } from '../dto/add-participant.dto';
+import { AddParticipantsBulkDto } from '../dto/add-participants-bulk.dto';
 import { CreateExamRoundDto } from '../dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../dto/update-exam-round.dto';
 
 @Injectable()
 export class AdminExamRoundsUseCase {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async lockOpenRoundForRoster(
+    tx: Prisma.TransactionClient,
+    roundId: string,
+    closedMessage: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM exam_rounds WHERE id = ${roundId}::uuid FOR UPDATE`;
+    const round = await tx.examRound.findUnique({ where: { id: roundId } });
+    if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
+    if (effectiveStatus(round, new Date()) === ExamRoundStatus.CLOSED) {
+      throw new ConflictException(closedMessage);
+    }
+    return round;
+  }
 
   async addParticipant(roundId: string, dto: AddParticipantDto) {
     const studentCode = dto.studentCode.trim();
@@ -22,12 +38,11 @@ export class AdminExamRoundsUseCase {
     }
     const note = dto.note?.trim() || null;
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM exam_rounds WHERE id = ${roundId}::uuid FOR UPDATE`;
-      const round = await tx.examRound.findUnique({ where: { id: roundId } });
-      if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
-      if (effectiveStatus(round, new Date()) === ExamRoundStatus.CLOSED) {
-        throw new ConflictException('Không thể thêm thí sinh vào kỳ đã đóng');
-      }
+      await this.lockOpenRoundForRoster(
+        tx,
+        roundId,
+        'Không thể thêm thí sinh vào kỳ đã đóng',
+      );
       const profile = await tx.studentProfile.findFirst({
         where: {
           studentCode,
@@ -65,13 +80,104 @@ export class AdminExamRoundsUseCase {
     });
   }
 
+  async addParticipantsBulk(roundId: string, dto: AddParticipantsBulkDto) {
+    const seenCodes = new Set<string>();
+    const uniqueCodes: string[] = [];
+    for (const raw of dto.studentCodes) {
+      const code = raw.trim();
+      if (code && !seenCodes.has(code)) {
+        seenCodes.add(code);
+        uniqueCodes.push(code);
+      }
+    }
+    if (!uniqueCodes.length) {
+      throw new BadRequestException('Danh sách MSSV không được để trống');
+    }
+    const note = dto.note?.trim() || null;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOpenRoundForRoster(
+        tx,
+        roundId,
+        'Không thể thêm thí sinh vào kỳ đã đóng',
+      );
+      const profiles = await tx.studentProfile.findMany({
+        where: {
+          studentCode: { in: uniqueCodes },
+          user: { role: UserRole.STUDENT },
+        },
+        select: {
+          userId: true,
+          studentCode: true,
+          user: { select: { fullName: true } },
+        },
+      });
+      const byCode = new Map(profiles.map((p) => [p.studentCode, p]));
+      const existingIds = new Set(
+        profiles.length
+          ? (
+              await tx.examRoundParticipant.findMany({
+                where: {
+                  roundId,
+                  studentId: { in: profiles.map((p) => p.userId) },
+                },
+                select: { studentId: true },
+              })
+            ).map((row) => row.studentId)
+          : [],
+      );
+      const notFound: string[] = [];
+      const alreadyInRound: { studentCode: string; fullName: string }[] = [];
+      const toCreate: typeof profiles = [];
+      const queuedUserIds = new Set<string>();
+      for (const code of uniqueCodes) {
+        const profile = byCode.get(code);
+        if (!profile) {
+          notFound.push(code);
+          continue;
+        }
+        if (existingIds.has(profile.userId)) {
+          alreadyInRound.push({
+            studentCode: profile.studentCode,
+            fullName: profile.user.fullName,
+          });
+          continue;
+        }
+        if (queuedUserIds.has(profile.userId)) continue;
+        queuedUserIds.add(profile.userId);
+        toCreate.push(profile);
+      }
+      const addedAt = new Date();
+      if (toCreate.length > 0) {
+        await tx.examRoundParticipant.createMany({
+          data: toCreate.map((profile) => ({
+            roundId,
+            studentId: profile.userId,
+            note,
+            addedAt,
+          })),
+        });
+      }
+      return {
+        added: toCreate.map((profile) => ({
+          studentId: profile.userId,
+          studentCode: profile.studentCode,
+          fullName: profile.user.fullName,
+          note,
+          addedAt,
+        })),
+        alreadyInRound,
+        notFound,
+      };
+    });
+  }
+
   async removeParticipant(roundId: string, studentId: string) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM exam_rounds WHERE id = ${roundId}::uuid FOR UPDATE`;
-      const round = await tx.examRound.findUnique({ where: { id: roundId } });
-      if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
-      if (effectiveStatus(round, new Date()) === ExamRoundStatus.CLOSED)
-        throw new ConflictException('Không thể gỡ thí sinh khỏi kỳ đã đóng');
+      const round = await this.lockOpenRoundForRoster(
+        tx,
+        roundId,
+        'Không thể gỡ thí sinh khỏi kỳ đã đóng',
+      );
       const participant = await tx.examRoundParticipant.findUnique({
         where: { roundId_studentId: { roundId, studentId } },
       });
@@ -201,12 +307,14 @@ export class AdminExamRoundsUseCase {
       const round = await tx.examRound.findUnique({ where: { id } });
       if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
       const now = new Date();
-      if (
-        effectiveStatus(round, now) !== ExamRoundStatus.DRAFT ||
-        round.opensAt <= now
-      ) {
+      if (effectiveStatus(round, now) !== ExamRoundStatus.DRAFT) {
         throw new ConflictException(
-          'Chỉ công bố kỳ nháp có thời điểm mở ở tương lai',
+          'Chỉ có thể công bố kỳ thi đang ở trạng thái bản nháp',
+        );
+      }
+      if (round.closesAt <= now) {
+        throw new ConflictException(
+          'Không thể công bố kỳ thi đã quá thời gian đóng',
         );
       }
       if (
@@ -223,9 +331,11 @@ export class AdminExamRoundsUseCase {
       });
       if (count === 0)
         throw new ConflictException('Kỳ thi cần ít nhất một thí sinh');
+      const nextStatus =
+        round.opensAt <= now ? ExamRoundStatus.OPEN : ExamRoundStatus.SCHEDULED;
       return tx.examRound.update({
         where: { id },
-        data: { status: ExamRoundStatus.SCHEDULED },
+        data: { status: nextStatus },
       });
     });
   }

@@ -65,6 +65,11 @@
     "contract": "documented"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/exam-rounds/{id}/participants/bulk",
+    "contract": "documented"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/exam-rounds/{id}/participants/export",
     "contract": "documented"

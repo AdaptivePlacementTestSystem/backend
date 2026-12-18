@@ -85,17 +85,37 @@ describe('quản lý trạng thái và thời gian kỳ thi', () => {
     ).rejects.toThrow();
   });
 
-  it('công bố nháp có thí sinh và giờ mở tương lai; từ chối các trường hợp khác', async () => {
+  it('công bố nháp sang SCHEDULED khi giờ mở ở tương lai, sang OPEN khi đã tới giờ mở nhưng chưa đóng, và từ chối các trường hợp khác', async () => {
     const draft = { ...base, status: 'DRAFT' };
     const { service, tx } = setup(draft);
     await expect(service.publish('round')).resolves.toMatchObject({
       status: 'SCHEDULED',
     });
     expect(tx.$queryRaw).toHaveBeenCalledOnce();
-    await expect(setup(draft, 0).service.publish('round')).rejects.toThrow();
     await expect(
       setup({ ...draft, opensAt: NOW }).service.publish('round'),
-    ).rejects.toThrow();
+    ).resolves.toMatchObject({ status: 'OPEN' });
+    await expect(
+      setup({
+        ...draft,
+        opensAt: new Date('2026-11-27T07:30:00Z'),
+      }).service.publish('round'),
+    ).resolves.toMatchObject({ status: 'OPEN' });
+    await expect(
+      setup({
+        ...draft,
+        opensAt: new Date('2026-11-27T05:00:00Z'),
+        closesAt: NOW,
+      }).service.publish('round'),
+    ).rejects.toThrow('Không thể công bố kỳ thi đã quá thời gian đóng');
+    await expect(
+      setup({
+        ...draft,
+        opensAt: new Date('2026-11-27T05:00:00Z'),
+        closesAt: new Date('2026-11-27T07:30:00Z'),
+      }).service.publish('round'),
+    ).rejects.toThrow('Không thể công bố kỳ thi đã quá thời gian đóng');
+    await expect(setup(draft, 0).service.publish('round')).rejects.toThrow();
     await expect(setup(base).service.publish('round')).rejects.toThrow();
     await expect(
       setup({ ...draft, durationMinutes: 180 }).service.publish('round'),
