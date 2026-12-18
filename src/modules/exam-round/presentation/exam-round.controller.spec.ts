@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ROLES_KEY } from '../../../shared/decorators/roles.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
 import { AddParticipantDto } from '../application/dto/add-participant.dto';
+import { AddParticipantsBulkDto } from '../application/dto/add-participants-bulk.dto';
 import { CreateExamRoundDto } from '../application/dto/create-exam-round.dto';
 import { UpdateExamRoundDto } from '../application/dto/update-exam-round.dto';
 import { ExamRoundController } from './exam-round.controller';
@@ -127,6 +128,37 @@ describe('Admin exam round endpoints', () => {
       { studentCode: 'x'.repeat(51) },
       { studentCode: '22110001', note: 'x'.repeat(256) },
       { studentCode: '22110001', extra: true },
+    ]) {
+      await expect(run(invalid)).rejects.toBeDefined();
+    }
+  });
+  it('restricts addParticipantsBulk to ADMIN and validates AddParticipantsBulkDto', async () => {
+    expect(
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          ExamRoundController.prototype,
+          'addParticipantsBulk',
+        )!.value,
+      ),
+    ).toEqual([UserRole.ADMIN]);
+    const run = (value: unknown) =>
+      pipe.transform(value, { type: 'body', metatype: AddParticipantsBulkDto });
+    await expect(
+      run({ studentCodes: ['SV001', 'SV002'], note: 'Bổ sung' }),
+    ).resolves.toBeInstanceOf(AddParticipantsBulkDto);
+    await expect(run({ studentCodes: ['SV001'] })).resolves.toBeInstanceOf(
+      AddParticipantsBulkDto,
+    );
+    const overLimit = Array.from({ length: 201 }, (_, i) => `SV${i}`);
+    for (const invalid of [
+      { studentCodes: [] },
+      { studentCodes: overLimit },
+      { studentCodes: [''] },
+      { studentCodes: ['x'.repeat(51)] },
+      { studentCodes: ['SV001'], note: 'x'.repeat(256) },
+      { studentCodes: ['SV001'], extra: true },
+      { studentCodes: 'SV001' },
     ]) {
       await expect(run(invalid)).rejects.toBeDefined();
     }

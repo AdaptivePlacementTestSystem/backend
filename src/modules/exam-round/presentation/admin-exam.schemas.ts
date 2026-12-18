@@ -122,6 +122,42 @@ export const addParticipantResponse: SchemaObject = {
     addedAt: date,
   },
 };
+export const addParticipantsBulkRequest: SchemaObject = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['studentCodes'],
+  properties: {
+    studentCodes: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 200,
+      items: { type: 'string', minLength: 1, maxLength: 50 },
+    },
+    note: { type: 'string', maxLength: 255 },
+  },
+};
+export const addParticipantsBulkResponse: SchemaObject = {
+  type: 'object',
+  required: ['added', 'alreadyInRound', 'notFound'],
+  properties: {
+    added: { type: 'array', items: addParticipantResponse },
+    alreadyInRound: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['studentCode', 'fullName'],
+        properties: {
+          studentCode: { type: 'string' },
+          fullName: { type: 'string' },
+        },
+      },
+    },
+    notFound: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+  },
+};
 const nullableDate: SchemaObject = { ...date, nullable: true };
 export const participantsResponse: SchemaObject = {
   type: 'object',

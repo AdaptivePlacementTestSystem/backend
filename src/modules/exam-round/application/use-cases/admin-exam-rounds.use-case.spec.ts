@@ -203,4 +203,142 @@ describe('AdminExamRoundsUseCase', () => {
       ).rejects.toThrow('Sinh viên đã có trong danh sách kỳ thi');
     });
   });
+
+  describe('addParticipantsBulk', () => {
+    const buildBulkTx = (overrides: Record<string, unknown> = {}) => {
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        examRound: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'round-1',
+            status: 'DRAFT',
+            opensAt: new Date('2026-12-20T01:00:00Z'),
+            closesAt: new Date('2026-12-20T03:00:00Z'),
+          }),
+        },
+        studentProfile: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              userId: 'student-1',
+              studentCode: 'SV001',
+              user: { fullName: 'Nguyễn Văn A' },
+            },
+            {
+              userId: 'student-2',
+              studentCode: 'SV002',
+              user: { fullName: 'Trần Thị B' },
+            },
+          ]),
+        },
+        examRoundParticipant: {
+          findMany: vi.fn().mockResolvedValue([{ studentId: 'student-1' }]),
+          createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        ...overrides,
+      };
+      const prisma = {
+        $transaction: vi.fn((cb: (client: typeof tx) => unknown) => cb(tx)),
+      } as unknown as PrismaService;
+      return { tx, service: new AdminExamRoundsUseCase(prisma) };
+    };
+
+    it('adds valid new codes in one transaction, deduplicates input, and reports alreadyInRound & notFound', async () => {
+      const { tx, service } = buildBulkTx();
+      const result = await service.addParticipantsBulk('round-1', {
+        studentCodes: [' SV002 ', 'SV001', 'SV002', '  ', 'SV999'],
+        note: ' Bổ sung ',
+      });
+
+      expect(tx.studentProfile.findMany).toHaveBeenCalledWith({
+        where: {
+          studentCode: { in: ['SV002', 'SV001', 'SV999'] },
+          user: { role: 'STUDENT' },
+        },
+        select: {
+          userId: true,
+          studentCode: true,
+          user: { select: { fullName: true } },
+        },
+      });
+      expect(tx.examRoundParticipant.createMany).toHaveBeenCalledTimes(1);
+      expect(tx.examRoundParticipant.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            roundId: 'round-1',
+            studentId: 'student-2',
+            note: 'Bổ sung',
+            addedAt: expect.any(Date),
+          },
+        ],
+      });
+      expect(result).toEqual({
+        added: [
+          {
+            studentId: 'student-2',
+            studentCode: 'SV002',
+            fullName: 'Trần Thị B',
+            note: 'Bổ sung',
+            addedAt: expect.any(Date),
+          },
+        ],
+        alreadyInRound: [{ studentCode: 'SV001', fullName: 'Nguyễn Văn A' }],
+        notFound: ['SV999'],
+      });
+    });
+
+    it('does not call createMany when no codes can be added', async () => {
+      const { tx, service } = buildBulkTx({
+        studentProfile: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              userId: 'student-1',
+              studentCode: 'SV001',
+              user: { fullName: 'Nguyễn Văn A' },
+            },
+          ]),
+        },
+      });
+      const result = await service.addParticipantsBulk('round-1', {
+        studentCodes: ['SV001', 'SV999'],
+      });
+      expect(tx.examRoundParticipant.createMany).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        added: [],
+        alreadyInRound: [{ studentCode: 'SV001', fullName: 'Nguyễn Văn A' }],
+        notFound: ['SV999'],
+      });
+    });
+
+    it('rejects when studentCodes contains only whitespace entries', async () => {
+      const { service } = buildBulkTx();
+      await expect(
+        service.addParticipantsBulk('round-1', { studentCodes: ['   ', '\t'] }),
+      ).rejects.toThrow('Danh sách MSSV không được để trống');
+    });
+
+    it('rejects when round is closed', async () => {
+      const { service } = buildBulkTx({
+        examRound: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'round-1',
+            status: 'CLOSED',
+            opensAt: new Date('2026-12-20T01:00:00Z'),
+            closesAt: new Date('2026-12-20T03:00:00Z'),
+          }),
+        },
+      });
+      await expect(
+        service.addParticipantsBulk('round-1', { studentCodes: ['SV001'] }),
+      ).rejects.toThrow('Không thể thêm thí sinh vào kỳ đã đóng');
+    });
+
+    it('rejects when round is not found', async () => {
+      const { service } = buildBulkTx({
+        examRound: { findUnique: vi.fn().mockResolvedValue(null) },
+      });
+      await expect(
+        service.addParticipantsBulk('round-1', { studentCodes: ['SV001'] }),
+      ).rejects.toThrow('Không tìm thấy kỳ thi');
+    });
+  });
 });
