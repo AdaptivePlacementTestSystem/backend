@@ -18,6 +18,7 @@ export class SmtpMailAdapter implements IMailPort {
   private readonly logger = new Logger(SmtpMailAdapter.name);
   private transporter: nodemailer.Transporter | null = null;
   private readonly from: string;
+  private readonly loginUrl: string;
 
   constructor(private readonly configService: ConfigService) {
     const host =
@@ -29,6 +30,13 @@ export class SmtpMailAdapter implements IMailPort {
     this.from =
       this.configService.get<string>('mail.from') ??
       'Adaptive Placement Test System <noreply@apt.edu.vn>';
+    const corsOrigins = this.configService.get<string[]>('corsOrigins');
+    const baseUrl = (
+      this.configService.get<string>('frontendUrl') ??
+      corsOrigins?.[0] ??
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
+    this.loginUrl = `${baseUrl}/login`;
 
     if (user && pass) {
       this.transporter = nodemailer.createTransport({
@@ -65,24 +73,120 @@ export class SmtpMailAdapter implements IMailPort {
     return true;
   }
 
+  /** Khung HTML dùng chung cho email hệ thống (khớp bảng màu globals.css của frontend). */
+  private wrapEmailLayout(params: {
+    badge: string;
+    title: string;
+    preheader: string;
+    bodyHtml: string;
+  }): string {
+    return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(params.title)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f8f9ff;font-family:'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0b1c30;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(params.preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f9ff;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dbe1ff;border-radius:16px;overflow:hidden;box-shadow:0 4px 16px rgba(0,23,75,0.06);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#003ea8 0%,#2563eb 100%);background-color:#2563eb;padding:24px 32px;">
+              <div style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:rgba(255,255,255,0.18);color:#eeefff;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:10px;">
+                ${escapeHtml(params.badge)}
+              </div>
+              <h1 style="margin:0;color:#ffffff;font-size:20px;line-height:28px;font-weight:700;letter-spacing:-0.01em;">
+                ${escapeHtml(params.title)}
+              </h1>
+              <p style="margin:4px 0 0;color:#dbe1ff;font-size:13px;line-height:18px;">
+                Adaptive Placement Test System
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 24px;color:#0b1c30;font-size:15px;line-height:23px;">
+              ${params.bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#eff4ff;border-top:1px solid #dbe1ff;">
+              <p style="margin:0;color:#434655;font-size:12px;line-height:18px;">
+                Trân trọng,<br />
+                <strong style="color:#00174b;">Adaptive Placement Test System</strong> — Hệ thống kiểm tra tiếng Anh thích ứng
+              </p>
+              <p style="margin:6px 0 0;color:#737686;font-size:11px;line-height:16px;">
+                Đây là email tự động, vui lòng không trả lời trực tiếp email này.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
   async sendPasswordResetOtp(email: string, otp: string): Promise<boolean> {
+    const safeEmail = escapeHtml(email);
+    const safeOtp = escapeHtml(otp);
     const subject = '[Adaptive Placement Test] Mã OTP đặt lại mật khẩu';
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-        <h2 style="color: #1e3a8a; margin-top: 0;">Đặt lại mật khẩu tài khoản</h2>
-        <p>Xin chào,</p>
-        <p>Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>${escapeHtml(email)}</strong>.</p>
-        <p>Mã xác thực OTP của bạn là:</p>
-        <div style="background-color: #f1f5f9; padding: 16px; text-align: center; border-radius: 6px; margin: 20px 0;">
-          <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #2563eb;">${otp}</span>
-        </div>
-        <p style="color: #64748b; font-size: 14px;">Mã OTP này có hiệu lực trong vòng <strong>10 phút</strong>. Vì lý do bảo mật, vui lòng không chia sẻ mã này với bất kỳ ai.</p>
-        <p style="color: #64748b; font-size: 14px;">Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p>
-        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-        <p style="color: #94a3b8; font-size: 12px; margin-bottom: 0;">Adaptive Placement Test System — Hệ thống kiểm tra tiếng Anh thích ứng</p>
-      </div>
-    `;
-    const text = `Mã OTP đặt lại mật khẩu của bạn là: ${otp}. Mã có hiệu lực trong 10 phút.`;
+    const html = this.wrapEmailLayout({
+      badge: 'Bảo mật tài khoản',
+      title: 'Mã OTP đặt lại mật khẩu',
+      preheader: `Mã OTP của bạn có hiệu lực trong 10 phút.`,
+      bodyHtml: `
+        <p style="margin:0 0 14px;">Xin chào,</p>
+        <p style="margin:0 0 18px;color:#434655;">
+          Hệ thống đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong style="color:#0b1c30;">${safeEmail}</strong>.
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eff4ff;border:1px solid #b4c5ff;border-radius:12px;margin:0 0 18px;">
+          <tr>
+            <td align="center" style="padding:20px 16px;">
+              <div style="font-size:12px;font-weight:600;color:#003ea8;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:8px;">
+                Mã OTP của bạn
+              </div>
+              <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:#0053db;line-height:38px;padding-left:8px;">
+                ${safeOtp}
+              </div>
+              <div style="margin-top:8px;font-size:12px;color:#434655;">
+                Hiệu lực trong <strong style="color:#0b1c30;">10 phút</strong>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8f9ff;border-left:3px solid #2563eb;border-radius:0 8px 8px 0;">
+          <tr>
+            <td style="padding:12px 14px;font-size:13px;line-height:20px;color:#434655;">
+              <strong style="color:#0b1c30;">Lưu ý:</strong>
+              <ul style="margin:6px 0 0;padding-left:18px;">
+                <li style="margin-bottom:4px;">Nhập mã này trên trang đặt lại mật khẩu để tiếp tục.</li>
+                <li style="margin-bottom:4px;">Không chia sẻ mã OTP cho bất kỳ ai.</li>
+                <li>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.</li>
+              </ul>
+            </td>
+          </tr>
+        </table>
+      `,
+    });
+    const text = [
+      'Xin chào,',
+      '',
+      `Hệ thống đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản ${email}.`,
+      '',
+      `Mã OTP của bạn: ${otp} (hiệu lực trong 10 phút)`,
+      '',
+      'Lưu ý:',
+      '- Nhập mã này trên trang đặt lại mật khẩu để tiếp tục.',
+      '- Không chia sẻ mã OTP cho bất kỳ ai.',
+      '- Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.',
+      '',
+      'Trân trọng,',
+      'Adaptive Placement Test System',
+    ].join('\n');
 
     return this.sendMail({ to: email, subject, text, html });
   }
@@ -93,26 +197,113 @@ export class SmtpMailAdapter implements IMailPort {
     tempPassword: string,
     studentCode?: string,
   ): Promise<boolean> {
-    const subject = '[Adaptive Placement Test] Thông tin tài khoản đăng nhập';
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
-        <h2 style="color: #1e3a8a; margin-top: 0;">Thông tin tài khoản mới</h2>
-        <p>Xin chào <strong>${escapeHtml(fullName)}</strong>,</p>
-        <p>Tài khoản của bạn đã được khởi tạo trên hệ thống Adaptive Placement Test.</p>
-        <div style="background-color: #f1f5f9; padding: 16px; border-radius: 6px; margin: 20px 0;">
-          <p style="margin: 4px 0;"><strong>Email đăng nhập:</strong> ${escapeHtml(email)}</p>
-          ${studentCode ? `<p style="margin: 4px 0;"><strong>Mã sinh viên:</strong> ${escapeHtml(studentCode)}</p>` : ''}
-          <p style="margin: 4px 0;"><strong>Mật khẩu tạm thời:</strong> <code style="font-size: 16px; font-weight: bold; color: #dc2626;">${escapeHtml(tempPassword)}</code></p>
-        </div>
-        <p style="color: #b45309; font-size: 14px; background-color: #fef3c7; padding: 10px; border-radius: 4px;">
-          ⚠️ <strong>Lưu ý:</strong> Đây là mật khẩu tạm thời. Hệ thống sẽ bắt buộc bạn đổi mật khẩu mới trong lần đăng nhập đầu tiên.
-        </p>
-        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-        <p style="color: #94a3b8; font-size: 12px; margin-bottom: 0;">Adaptive Placement Test System — Hệ thống kiểm tra tiếng Anh thích ứng</p>
-      </div>
-    `;
-    const text = `Tài khoản: ${email}\nMật khẩu tạm thời: ${tempPassword}\nVui lòng đổi mật khẩu trong lần đăng nhập đầu tiên.`;
+    const safeEmail = escapeHtml(email);
+    const safeFullName = escapeHtml(fullName);
+    const safePassword = escapeHtml(tempPassword);
+    const safeStudentCode = studentCode ? escapeHtml(studentCode) : undefined;
+    const safeLoginUrl = escapeHtml(this.loginUrl);
 
-    return this.sendMail({ to: email, subject, text, html });
+    const subject =
+      '[Adaptive Placement Test] Thông tin tài khoản & hướng dẫn đăng nhập';
+    const html = this.wrapEmailLayout({
+      badge: 'Thông tin tài khoản',
+      title: 'Tài khoản của bạn đã sẵn sàng',
+      preheader: 'Đăng nhập và đổi mật khẩu trước khi kỳ thi diễn ra.',
+      bodyHtml: `
+        <p style="margin:0 0 12px;">Xin chào <strong>${safeFullName}</strong>,</p>
+        <p style="margin:0 0 18px;color:#434655;">
+          Tài khoản của bạn trên <strong style="color:#0b1c30;">Adaptive Placement Test</strong> đã được tạo.
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eff4ff;border:1px solid #dbe1ff;border-radius:12px;margin:0 0 18px;">
+          <tr>
+            <td style="padding:16px 20px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:22px;">
+                <tr>
+                  <td style="padding:4px 0;color:#434655;width:130px;">Email</td>
+                  <td style="padding:4px 0;color:#0b1c30;font-weight:600;word-break:break-all;">${safeEmail}</td>
+                </tr>
+                ${
+                  safeStudentCode
+                    ? `<tr>
+                  <td style="padding:4px 0;color:#434655;">Mã sinh viên</td>
+                  <td style="padding:4px 0;color:#0b1c30;font-weight:600;">${safeStudentCode}</td>
+                </tr>`
+                    : ''
+                }
+                <tr>
+                  <td style="padding:6px 0 4px;color:#434655;">Mật khẩu tạm</td>
+                  <td style="padding:6px 0 4px;">
+                    <span style="display:inline-block;padding:3px 10px;border-radius:6px;background-color:#ffffff;border:1px solid #b4c5ff;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;font-size:15px;font-weight:700;color:#003ea8;letter-spacing:0.04em;">${safePassword}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+          <tr>
+            <td align="center">
+              <a href="${safeLoginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 28px;background-color:#2563eb;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;border-radius:10px;">
+                Đăng nhập ngay
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-top:8px;font-size:12px;color:#737686;word-break:break-all;">
+              ${safeLoginUrl}
+            </td>
+          </tr>
+        </table>
+        <div style="margin:0 0 14px;">
+          <div style="font-size:14px;font-weight:700;color:#0b1c30;margin-bottom:8px;">Cần làm trước kỳ thi:</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:21px;color:#434655;">
+            <tr>
+              <td valign="top" style="width:28px;padding:2px 0;">
+                <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background-color:#dbe1ff;color:#003ea8;font-size:12px;font-weight:700;">1</span>
+              </td>
+              <td style="padding:2px 0 8px;">Đăng nhập bằng thông tin trên và <strong style="color:#0b1c30;">đổi mật khẩu mới</strong> (bắt buộc ở lần đầu).</td>
+            </tr>
+            <tr>
+              <td valign="top" style="width:28px;padding:2px 0;">
+                <span style="display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:999px;background-color:#dbe1ff;color:#003ea8;font-size:12px;font-weight:700;">2</span>
+              </td>
+              <td style="padding:2px 0;">Kiểm tra lại thông tin cá nhân trên hệ thống.</td>
+            </tr>
+          </table>
+        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fef3c7;border-left:3px solid #d97706;border-radius:0 8px 8px 0;">
+          <tr>
+            <td style="padding:11px 14px;font-size:13px;line-height:19px;color:#78350f;">
+              <strong>Lưu ý:</strong> Không chia sẻ mật khẩu, đảm bảo mạng ổn định khi thi. Nếu gặp lỗi đăng nhập, vui lòng liên hệ quản trị viên.
+            </td>
+          </tr>
+        </table>
+      `,
+    });
+    const textLines = [
+      `Xin chào ${fullName},`,
+      '',
+      'Tài khoản của bạn trên Adaptive Placement Test đã được tạo:',
+      `- Email: ${email}`,
+      ...(studentCode ? [`- Mã sinh viên: ${studentCode}`] : []),
+      `- Mật khẩu tạm: ${tempPassword}`,
+      `- Đăng nhập tại: ${this.loginUrl}`,
+      '',
+      'Cần làm trước kỳ thi:',
+      '1. Đăng nhập bằng thông tin trên và đổi mật khẩu mới (bắt buộc ở lần đầu).',
+      '2. Kiểm tra lại thông tin cá nhân trên hệ thống.',
+      '',
+      'Lưu ý: Không chia sẻ mật khẩu, đảm bảo mạng ổn định khi thi. Nếu gặp lỗi đăng nhập, vui lòng liên hệ quản trị viên.',
+      '',
+      'Trân trọng,',
+      'Adaptive Placement Test System',
+    ];
+
+    return this.sendMail({
+      to: email,
+      subject,
+      text: textLines.join('\n'),
+      html,
+    });
   }
 }
