@@ -12,6 +12,7 @@ export const validationSchema = Joi.object({
     .default('development'),
   API_PREFIX: Joi.string().default('api/v1'),
   CORS_ORIGINS: Joi.string().optional(),
+  FRONTEND_URL: Joi.string().uri().optional(),
   REVIEW_ENABLED: Joi.boolean().default(true),
 
   // Database — bắt buộc

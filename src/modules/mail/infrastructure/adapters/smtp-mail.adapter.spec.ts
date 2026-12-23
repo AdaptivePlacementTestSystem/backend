@@ -64,4 +64,67 @@ describe('SmtpMailAdapter khi gửi lỗi', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
   });
+
+  it('hiển thị đúng link đăng nhập từ frontendUrl (bỏ dấu / thừa) và mã sinh viên', async () => {
+    const adapter = new SmtpMailAdapter(
+      configWith({
+        'mail.user': 'u',
+        'mail.pass': 'p',
+        frontendUrl: 'https://apt.example.edu.vn///',
+      }),
+    );
+    const send = vi.fn().mockResolvedValue({});
+    (adapter as any).transporter = { sendMail: send };
+
+    await adapter.sendTemporaryPassword(
+      'sv@example.edu.vn',
+      'Nguyễn Văn A',
+      'Tmp@Pass123',
+      '22110001',
+    );
+
+    const { subject, html, text } = send.mock.calls[0][0];
+    expect(subject).toContain('Thông tin tài khoản & hướng dẫn đăng nhập');
+    expect(html).toContain('https://apt.example.edu.vn/login');
+    expect(html).not.toContain('apt.example.edu.vn///login');
+    expect(html).toContain('22110001');
+    expect(text).toContain('https://apt.example.edu.vn/login');
+    expect(text).toContain('Mã sinh viên: 22110001');
+  });
+
+  it('không hiển thị dòng Mã sinh viên khi gửi cho tài khoản không có studentCode', async () => {
+    const adapter = new SmtpMailAdapter(
+      configWith({ 'mail.user': 'u', 'mail.pass': 'p' }),
+    );
+    const send = vi.fn().mockResolvedValue({});
+    (adapter as any).transporter = { sendMail: send };
+
+    await adapter.sendTemporaryPassword(
+      'gv@example.edu.vn',
+      'Trần Thị B',
+      'Tmp@Pass456',
+    );
+
+    const { html, text } = send.mock.calls[0][0];
+    expect(html).not.toContain('Mã sinh viên');
+    expect(text).not.toContain('Mã sinh viên');
+  });
+
+  it('gửi email OTP với định dạng HTML/text và escape email', async () => {
+    const adapter = new SmtpMailAdapter(
+      configWith({ 'mail.user': 'u', 'mail.pass': 'p' }),
+    );
+    const send = vi.fn().mockResolvedValue({});
+    (adapter as any).transporter = { sendMail: send };
+
+    await adapter.sendPasswordResetOtp('user+<1>@example.com', '654321');
+
+    const { subject, html, text } = send.mock.calls[0][0];
+    expect(subject).toBe('[Adaptive Placement Test] Mã OTP đặt lại mật khẩu');
+    expect(html).toContain('654321');
+    expect(html).toContain('10 phút');
+    expect(html).toContain('user+&lt;1&gt;@example.com');
+    expect(text).toContain('654321');
+    expect(text).toContain('10 phút');
+  });
 });
