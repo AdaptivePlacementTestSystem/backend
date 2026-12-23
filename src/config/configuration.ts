@@ -10,6 +10,12 @@ export const configuration = () => ({
   corsOrigins: process.env.CORS_ORIGINS
     ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim())
     : ['http://localhost:3000'],
+  frontendUrl: (
+    process.env.FRONTEND_URL ??
+    (process.env.CORS_ORIGINS
+      ? process.env.CORS_ORIGINS.split(',')[0].trim()
+      : 'http://localhost:3000')
+  ).replace(/\/+$/, ''),
   reviewEnabled: process.env.REVIEW_ENABLED !== 'false',
 
   database: {
