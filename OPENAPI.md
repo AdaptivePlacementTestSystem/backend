@@ -4,4 +4,4 @@ Chạy `npm run openapi:generate` để tái sinh `openapi.json` và inventory t
 
 Endpoint chưa hoàn thiện contract được khai báo trong `openapi-coverage-debt.json` bằng object `{ "method": "GET", "path": "/api/v1/...", "reason": "..." }`. CI từ chối endpoint thiếu khai báo, nợ trùng, thiếu lý do và nợ đã lỗi thời. Khi hoàn thiện contract, xóa mục nợ tương ứng và tái sinh snapshot. Danh sách ban đầu rỗng. Mỗi endpoint bổ sung vẫn cần review DTO, quyền và hành vi runtime; xuất hiện trong Swagger không chứng minh contract đúng.
 
-Nền develop chưa có API quản trị kỳ thi, vì vậy hai operation GET/POST `/exam-rounds` phải được bổ sung cùng tính năng đó. GET `/items` trên nền hiện tại trả mảng; không mô tả phân trang cho đến khi runtime phân trang được tích hợp và kiểm thử.
+Hiện tại `openapi.json` đã hoàn thiện đầy đủ 95 thao tác trên nhánh `develop`/`main` (bao gồm quản trị kỳ thi `/exam-rounds`, import danh sách, ngân hàng câu hỏi phân trang `/items`, sinh/duyệt câu hỏi AI 2 vòng và CAT Engine).
