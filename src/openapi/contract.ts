@@ -87,6 +87,8 @@ export function createOpenApiDocument(
       '/placement-profiles/{studentCode}',
       '/placement-profiles/{studentCode}/history',
       '/placement-profiles/{studentCode}/eduz-export',
+      '/placement-profiles/{studentCode}/pdf',
+      '/placement-profiles/{studentCode}/advice',
       '/students',
       '/students/{id}',
       '/teachers',

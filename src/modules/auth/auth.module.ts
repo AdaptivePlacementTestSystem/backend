@@ -19,6 +19,7 @@ import Redis from 'ioredis';
 import { RedisThrottlerStorage } from './infrastructure/throttling/redis-throttler.storage';
 import { AuthThrottlerGuard } from './infrastructure/throttling/auth-throttler.guard';
 import {
+  adviceTracker,
   forgotPasswordTracker,
   ipTracker,
   loginTracker,
@@ -62,6 +63,12 @@ import { LoginFailureLimiter } from './infrastructure/throttling/login-failure-l
             ttl: config.getOrThrow<number>('rateLimit.resetTtlSeconds') * 1000,
             limit: config.getOrThrow<number>('rateLimit.resetLimit'),
             getTracker: ipTracker,
+          },
+          {
+            name: 'advice',
+            ttl: 60_000,
+            limit: 10,
+            getTracker: adviceTracker,
           },
         ],
         storage: (() => {
@@ -107,6 +114,8 @@ import { LoginFailureLimiter } from './infrastructure/throttling/login-failure-l
     'IUserRepository',
     'IOtpCacheRepository',
     PassportModule,
+    AuthThrottlerGuard,
+    ThrottlerModule,
   ],
 })
 export class AuthModule {}

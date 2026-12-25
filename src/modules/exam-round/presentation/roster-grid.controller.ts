@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Header,
   StreamableFile,
   HttpCode,
   HttpStatus,
@@ -15,6 +14,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { buildContentDisposition } from '../../../shared/utils/export-filename.util';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -90,15 +90,14 @@ export class RosterGridController {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   )
   @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
-  @Header(
-    'Content-Type',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  )
-  @Header('Content-Disposition', 'attachment; filename="danh-sach-thi.xlsx"')
   async template(
     @Param('roundId', ParseUUIDPipe) roundId: string,
   ): Promise<StreamableFile> {
-    return new StreamableFile(await this.roster.template(roundId));
+    const { buffer, filename } = await this.roster.template(roundId);
+    return new StreamableFile(buffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: buildContentDisposition(filename),
+    });
   }
 
   @Get('grid')

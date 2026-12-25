@@ -3,6 +3,23 @@ export interface SendMailOptions {
   subject: string;
   text?: string;
   html?: string;
+  replyTo?: string;
+}
+
+export interface AcademicAdviceMailParams {
+  to: string;
+  studentName: string;
+  studentCode: string;
+  subject: string;
+  message: string;
+  senderName: string;
+  senderRoleLabel: string;
+  senderEmail?: string;
+  latestSummary?: {
+    cefrLabel: string;
+    theta: number;
+    standardError: number;
+  };
 }
 
 export interface IMailPort {
@@ -14,4 +31,5 @@ export interface IMailPort {
     tempPassword: string,
     studentCode?: string,
   ): Promise<boolean>;
+  sendAcademicAdvice(params: AcademicAdviceMailParams): Promise<boolean>;
 }

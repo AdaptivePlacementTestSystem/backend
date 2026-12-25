@@ -16,6 +16,7 @@ import {
   RedisRosterGridStore,
   type RosterGridRow,
 } from '../../infrastructure/redis-roster-grid.store';
+import { slugifyFilenamePart } from '../../../../shared/utils/export-filename.util';
 
 @Injectable()
 export class RosterGridUseCase {
@@ -26,7 +27,7 @@ export class RosterGridUseCase {
     private readonly grid: RedisRosterGridStore,
   ) {}
 
-  private async ensureEditable(roundId: string): Promise<void> {
+  private async ensureEditable(roundId: string): Promise<{ name: string }> {
     const round = await this.prisma.examRound.findUnique({
       where: { id: roundId },
     });
@@ -37,6 +38,7 @@ export class RosterGridUseCase {
         'Không thể nhập danh sách khi kỳ thi đã đóng',
       );
     }
+    return { name: round.name ?? 'ky-thi' };
   }
 
   private async currentGrid(adminId: string, roundId: string) {
@@ -140,9 +142,15 @@ export class RosterGridUseCase {
     };
   }
 
-  async template(roundId: string): Promise<Buffer> {
-    await this.ensureEditable(roundId);
-    return this.parser.template();
+  async template(
+    roundId: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const round = await this.ensureEditable(roundId);
+    const slug = slugifyFilenamePart(round.name, 'ky-thi');
+    return {
+      buffer: await this.parser.template(),
+      filename: `mau-import-thi-sinh-${slug}.xlsx`,
+    };
   }
 
   async load(adminId: string, roundId: string) {

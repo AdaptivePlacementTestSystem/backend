@@ -82,8 +82,9 @@ describe('RosterGridUseCase', () => {
 
   it('trả về file mẫu, tải lưới, xóa dòng và xóa trắng lưới', async () => {
     const { useCase, grid, prisma } = createMocks();
-    const buf = await useCase.template('round-1');
-    expect(buf.toString()).toBe('xlsx');
+    const tpl = await useCase.template('round-1');
+    expect(tpl.buffer.toString()).toBe('xlsx');
+    expect(tpl.filename).toMatch(/^mau-import-thi-sinh-.+\.xlsx$/);
 
     // load trả về lưới rỗng khi chưa hết hạn
     expect(await useCase.load('a1', 'round-1')).toEqual({
