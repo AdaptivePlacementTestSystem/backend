@@ -18,7 +18,9 @@ export class DownloadImportTemplateUseCase {
     return {
       buffer: await this.sheet.buildTemplate(kind),
       filename:
-        kind === 'STUDENT' ? 'import-sinh-vien.xlsx' : 'import-giang-vien.xlsx',
+        kind === 'STUDENT'
+          ? 'mau-import-tai-khoan-sinh-vien.xlsx'
+          : 'mau-import-tai-khoan-giang-vien.xlsx',
     };
   }
 }

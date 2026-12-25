@@ -188,8 +188,8 @@ suite('roster upload on PostgreSQL and Redis', () => {
       })
       .expect(200);
     expect(response.headers['content-type']).toMatch(/spreadsheetml/);
-    expect(response.headers['content-disposition']).toContain(
-      'danh-sach-thi.xlsx',
+    expect(response.headers['content-disposition']).toMatch(
+      /mau-import-thi-sinh-.+\.xlsx/,
     );
     const rows = await new ExcelRosterParser(config).read({
       buffer: response.body,

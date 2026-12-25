@@ -3,6 +3,10 @@ import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { ErrorCode } from '@apt/shared-types';
 import { formatCefrLabel } from '../../../../shared/utils/cefr-label.util';
 import { LATEST_PROFILE_PER_STUDENT } from '../queries/latest-profile.query';
+import {
+  formatExportTimestamp,
+  slugifyFilenamePart,
+} from '../../../../shared/utils/export-filename.util';
 
 export interface ExportCsvResult {
   filename: string;
@@ -47,16 +51,15 @@ export class ExportCsvUseCase {
           message: 'Không tìm thấy kỳ thi.',
         });
       }
-      roundName = round.name
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+      roundName = slugifyFilenamePart(round.name, 'ky-thi');
     }
 
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const filename = `placement-test-report-${roundName}-${type}-${dateStr}.csv`;
+    const timestamp = formatExportTimestamp();
+    const typePrefix =
+      type === 'distribution'
+        ? 'bao-cao-phan-bo-cefr'
+        : 'bao-cao-ho-so-sinh-vien';
+    const filename = `${typePrefix}-${roundName}-${timestamp}.csv`;
     const bom = '\uFEFF';
 
     const where: any = {};
