@@ -3,22 +3,28 @@
  * file mẫu `mau-import-*` và file xuất dữ liệu kèm ngữ cảnh + mốc thời gian).
  */
 
+function trimDashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 45) start += 1;
+  while (end > start && value.charCodeAt(end - 1) === 45) end -= 1;
+  return value.slice(start, end);
+}
+
 /** Chuyển chuỗi tiếng Việt có dấu / ký tự đặc biệt thành slug an toàn cho tên file. */
 export function slugifyFilenamePart(
   input: string,
   fallback = 'du-lieu',
   maxLength = 60,
 ): string {
-  const normalized = input
+  const cleaned = input
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, maxLength)
-    .replace(/-+$/g, '');
+    .replace(/[^a-z0-9]+/g, '-');
+  const normalized = trimDashes(trimDashes(cleaned).slice(0, maxLength));
   return normalized || fallback;
 }
 
