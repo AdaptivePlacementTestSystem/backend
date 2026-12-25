@@ -10,7 +10,8 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { AuthThrottlerGuard } from '../../auth/infrastructure/throttling/auth-throttler.guard';
 import { GetProfileUseCase } from '../application/use-cases/get-profile.use-case';
 import { GetStudentHistoryUseCase } from '../application/use-cases/get-student-history.use-case';
 import { ExportForEduZUseCase } from '../application/use-cases/export-for-eduz.use-case';
@@ -112,8 +113,9 @@ export class LanguageProfileController {
   @ApiBearerAuth()
   @ApiParam({ name: 'studentCode', type: String })
   @ApiOkResponse({ type: SendAcademicAdviceResponseDto })
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
-  @UseGuards(JwtAuthGuard, RolesGuard, ProfileAccessGuard)
+  @SkipThrottle({ login: true, forgot: true, reset: true })
+  @Throttle({ advice: { limit: 10, ttl: 60000 } })
+  @UseGuards(JwtAuthGuard, RolesGuard, ProfileAccessGuard, AuthThrottlerGuard)
   @Roles(UserRole.ADMIN, UserRole.TEACHER)
   async sendAcademicAdvice(
     @Req() req: any,

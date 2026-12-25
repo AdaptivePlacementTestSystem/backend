@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { MailModule } from '../mail/mail.module';
 import { LanguageProfileController } from './presentation/language-profile.controller';
 import { GetProfileUseCase } from './application/use-cases/get-profile.use-case';
@@ -14,7 +15,7 @@ import { ProfileAccessGuard } from './presentation/guards/profile-access.guard';
 import { EduZApiKeyGuard } from './presentation/guards/eduz-api-key.guard';
 
 @Module({
-  imports: [MailModule],
+  imports: [AuthModule, MailModule],
   controllers: [LanguageProfileController],
   providers: [
     GetProfileUseCase,

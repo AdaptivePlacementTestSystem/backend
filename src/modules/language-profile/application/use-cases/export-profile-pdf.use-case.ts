@@ -23,15 +23,21 @@ function parseSkillProfiles(raw: unknown): ProfilePdfSkillItem[] {
     )
     .map((item) => {
       const itemsAnswered = Number(
-        item.itemsAnswered ?? item.totalItems ?? item.total ?? 0,
+        item.itemsAdministered ??
+          item.itemsAnswered ??
+          item.totalItems ??
+          item.total ??
+          0,
       );
       const correctCount = Number(item.correctCount ?? item.correct ?? 0);
       const accuracy =
         typeof item.accuracy === 'number'
           ? item.accuracy
-          : itemsAnswered > 0
-            ? correctCount / itemsAnswered
-            : 0;
+          : typeof item.accuracyRate === 'number'
+            ? item.accuracyRate
+            : itemsAnswered > 0
+              ? correctCount / itemsAnswered
+              : 0;
       return {
         skill: readString(item.skill) ?? readString(item.name) ?? 'UNKNOWN',
         itemsAnswered,
@@ -162,7 +168,7 @@ export class ExportProfilePdfUseCase {
       latest,
       history: profile.history.map((h) => ({
         examRoundTitle: h.examRoundTitle,
-        completedAt: h.completedAt,
+        completedAt: h.completedAt ?? h.startedAt ?? null,
         itemsAdministered: h.itemsAdministered,
         cefrLevel: h.cefrLevel,
         theta: h.theta,
