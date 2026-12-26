@@ -5,8 +5,8 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
+import { runSerializableTransaction } from '../../../shared/prisma/serializable-transaction.util';
 import { validateCandidate } from '../domain/candidate-validation';
 import { CheckSemanticDuplicatesUseCase } from './check-semantic-duplicates.use-case';
 import { CheckIndependentAnswerUseCase } from './check-independent-answer.use-case';
@@ -74,7 +74,8 @@ export class FinalCheckBatchUseCase {
         'Chưa hoàn tất T3/G5; kiểm tra dịch vụ AI và thử lại',
       );
     }
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const batch = await tx.itemBatch.findUnique({
           where: { id: batchId },
@@ -283,7 +284,10 @@ export class FinalCheckBatchUseCase {
           softFlagged: softFlaggedIds.size,
         };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Lô câu hỏi đang được cập nhật đồng thời; vui lòng thử kiểm tra cuối lại.',
+      },
     );
   }
 }

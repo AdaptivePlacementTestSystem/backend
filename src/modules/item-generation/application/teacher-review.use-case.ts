@@ -5,8 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
+import { runSerializableTransaction } from '../../../shared/prisma/serializable-transaction.util';
 import { contentFingerprint } from '../domain/content-fingerprint';
 import { validateCandidate } from '../domain/candidate-validation';
 import { readT2Thresholds } from '../domain/duplicate-config';
@@ -27,7 +28,8 @@ export class TeacherReviewUseCase {
       explanation: string;
     },
   ) {
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const item = await tx.item.findUnique({
           where: { id: itemId },
@@ -119,7 +121,10 @@ export class TeacherReviewUseCase {
         }
         return { id: itemId };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Dữ liệu câu hỏi đang được cập nhật đồng thời; vui lòng thử lại.',
+      },
     );
   }
 
@@ -172,7 +177,8 @@ export class TeacherReviewUseCase {
     if ((action === 'REJECT' || action === 'REMOVE') && !comment?.trim())
       throw new BadRequestException('Bắt buộc nhập comment khi loại câu hỏi');
     const roleA = action === 'APPROVE' || action === 'REJECT';
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const item = await tx.item.findUnique({
           where: { id: itemId },
@@ -253,12 +259,16 @@ export class TeacherReviewUseCase {
         }
         return { id: itemId, status };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Dữ liệu câu hỏi đang được cập nhật đồng thời; vui lòng thử lại.',
+      },
     );
   }
 
   async confirmAll(userId: string, batchId: string) {
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const batch = await tx.itemBatch.findUnique({
           where: { id: batchId },
@@ -324,7 +334,10 @@ export class TeacherReviewUseCase {
           });
         return { confirmed: assigned.length };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Dữ liệu câu hỏi đang được cập nhật đồng thời; vui lòng thử lại.',
+      },
     );
   }
 }
