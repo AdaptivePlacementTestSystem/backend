@@ -19,10 +19,16 @@ describe('JwtAuthGuard.handleRequest', () => {
     mustChangePassword,
   });
 
-  it('ném 401 khi không có user', () => {
-    expect(() =>
-      guardWith(undefined).handleRequest(null, false, null, context),
-    ).toThrow(UnauthorizedException);
+  it('ném 401 UNAUTHENTICATED khi không có user', () => {
+    try {
+      guardWith(undefined).handleRequest(null, false, null, context);
+      expect.unreachable('phải ném UnauthorizedException');
+    } catch (e) {
+      expect(e).toBeInstanceOf(UnauthorizedException);
+      expect((e as UnauthorizedException).getResponse()).toMatchObject({
+        code: ErrorCode.UNAUTHENTICATED,
+      });
+    }
   });
 
   it('cho qua khi không cần đổi mật khẩu', () => {

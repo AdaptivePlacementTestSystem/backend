@@ -6,6 +6,7 @@
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
+import { runSerializableTransaction } from '../../../shared/prisma/serializable-transaction.util';
 
 type DeadlineRequest = {
   firstDueAt: string;
@@ -49,7 +50,8 @@ export class UpdateBatchDeadlinesUseCase {
       throw new BadRequestException(
         'Hạn A phải ở tương lai và hạn B sau hạn A',
       );
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const batch = await tx.itemBatch.findUnique({
           where: { id: batchId },
@@ -122,7 +124,10 @@ export class UpdateBatchDeadlinesUseCase {
           secondDueAt: second.toISOString(),
         };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Lô câu hỏi đang được cập nhật đồng thời; vui lòng thử đổi hạn lại.',
+      },
     );
   }
 }

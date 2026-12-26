@@ -12,6 +12,7 @@ import {
   ItemBatchStatus,
   ErrorCode,
 } from '@apt/shared-types';
+import { mapSoftFlags } from './batch-review-helper';
 import { GetTeacherReviewTasksUseCase } from './get-teacher-review-tasks.use-case';
 import { GetBatchItemsForReviewUseCase } from './get-batch-items-for-review.use-case';
 import {
@@ -535,7 +536,6 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
 
     it('T2 SOFT khi APPROVE: vẫn cho duyệt (chỉ cảnh báo)', async () => {
       prismaMock.item.findUnique.mockResolvedValue(approveItem());
-      prismaMock.item.count.mockResolvedValue(0);
       const detector = {
         findNearest: vi.fn().mockResolvedValue({ id: 'item-dup', score: 0.7 }),
       };
@@ -545,6 +545,8 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
 
       expect(result.success).toBe(true);
       expect(result.status).toBe(ItemStatus.FIRST_APPROVED);
+      expect(result.batchFinalized).toBe(false);
+      expect(prismaMock.itemBatch.update).not.toHaveBeenCalled();
       expect(prismaMock.item.updateMany).toHaveBeenCalled();
     });
   });
@@ -586,6 +588,81 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
         ForbiddenException,
       );
     });
+
+    it('T-H5: GetBatchItemsForConfirmUseCase trả danh sách rỗng thay vì 404 khi lô thuộc GV B nhưng chưa có câu sẵn sàng', async () => {
+      prismaMock.itemBatch.findUnique.mockResolvedValue({
+        id: 'batch-1',
+        name: 'Lô 1',
+        confirmerId: 'teacher-b',
+      });
+      prismaMock.item.findMany.mockResolvedValue([]);
+
+      const useCase = new GetBatchItemsForConfirmUseCase(prismaMock);
+      const res = await useCase.execute('teacher-b', 'batch-1');
+      expect(res).toEqual({
+        batchId: 'batch-1',
+        batchName: 'Lô 1',
+        totalCount: 0,
+        decidedCount: 0,
+        items: [],
+      });
+      expect(prismaMock.item.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([{ status: ItemStatus.FINAL_APPROVED }]),
+          }),
+        }),
+      );
+    });
+
+    it('T-H5: GetTeacherConfirmTasksUseCase tính FINAL_APPROVED vào confirmedCount', async () => {
+      prismaMock.item.findMany.mockResolvedValue([
+        {
+          id: 'item-1',
+          batchId: 'batch-1',
+          status: ItemStatus.FINAL_APPROVED,
+          secondReview: {},
+          batch: { id: 'batch-1', name: 'Lô 1', status: 'DONE' },
+        },
+      ]);
+      prismaMock.item.count.mockResolvedValue(0);
+
+      const useCase = new GetTeacherConfirmTasksUseCase(prismaMock);
+      const res = await useCase.execute('teacher-b');
+      expect(res.batches[0].confirmedCount).toBe(1);
+      expect(res.batches[0].decidedCount).toBe(1);
+    });
+
+    it('T-H1: mapSoftFlags lọc bỏ INDEPENDENT_ANSWER_CHECKED và chỉ giữ cờ SOFT còn lý do', () => {
+      expect(
+        mapSoftFlags([
+          {
+            level: 'SOFT',
+            reasonCodes: ['INDEPENDENT_ANSWER_CHECKED'],
+            suspectedDuplicateId: null,
+          },
+          {
+            level: 'SOFT',
+            reasonCodes: [
+              'INDEPENDENT_ANSWER_CHECKED',
+              'DUPLICATE_NEAR_SUSPECT',
+            ],
+            suspectedDuplicateId: 'dup-1',
+          },
+          {
+            level: 'HARD',
+            reasonCodes: ['DUPLICATE_EXACT'],
+            suspectedDuplicateId: 'dup-2',
+          },
+        ]),
+      ).toEqual([
+        {
+          level: 'SOFT',
+          reasonCodes: ['DUPLICATE_NEAR_SUSPECT'],
+          suspectedDuplicateId: 'dup-1',
+        },
+      ]);
+    });
   });
 
   describe('ReviewItemUseCase (UCGV14)', () => {
@@ -601,9 +678,6 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
         options: { A: '1', B: '2', C: '3', D: '4' },
         firstReview: {},
       });
-      prismaMock.item.count
-        .mockResolvedValueOnce(0) // remainingUnfinished
-        .mockResolvedValueOnce(1); // còn câu SECOND_APPROVED -> READY_TO_FINALIZE
 
       const useCase = new ReviewItemUseCase(prismaMock);
       const result = await useCase.execute(
@@ -615,6 +689,8 @@ describe('Teacher Review Use Cases (UCGV04, UCGV14, UCGV15)', () => {
 
       expect(result.success).toBe(true);
       expect(result.status).toBe(ItemStatus.FIRST_APPROVED);
+      expect(result.batchFinalized).toBe(false);
+      expect(prismaMock.itemBatch.update).not.toHaveBeenCalled();
       expect(prismaMock.item.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({

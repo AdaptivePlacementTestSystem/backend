@@ -62,6 +62,18 @@ describe('Admin exam round endpoints', () => {
       ),
     ).toEqual([UserRole.ADMIN]);
   });
+
+  it('Q2(b): restricts getExamRoundDetail to STUDENT and ADMIN (excludes TEACHER)', () => {
+    expect(
+      Reflect.getMetadata(
+        ROLES_KEY,
+        Object.getOwnPropertyDescriptor(
+          ExamRoundController.prototype,
+          'getExamRoundDetail',
+        )!.value,
+      ),
+    ).toEqual([UserRole.STUDENT, UserRole.ADMIN]);
+  });
   it('validates partial updates and rejects null or unrecognized fields', async () => {
     const run = (value: unknown) =>
       pipe.transform(value, { type: 'body', metatype: UpdateExamRoundDto });

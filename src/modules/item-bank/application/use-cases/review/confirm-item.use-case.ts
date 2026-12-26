@@ -126,7 +126,7 @@ export class ConfirmItemUseCase {
       });
 
       // 3. WP-6.1: Chốt lô -> READY_TO_FINALIZE nếu có SECOND_APPROVED, ngược lại DONE
-      batchFinalized = await finalizeBatchIfNoPending(tx, item.batchId, itemId);
+      batchFinalized = await finalizeBatchIfNoPending(tx, item.batchId);
     });
 
     return {

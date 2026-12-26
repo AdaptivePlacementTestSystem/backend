@@ -16,7 +16,7 @@ describe('GetActiveSessionUseCase', () => {
     prisma = {
       testSession: {
         findFirst: vi.fn(),
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
     configService = {
@@ -83,8 +83,8 @@ describe('GetActiveSessionUseCase', () => {
 
     const result = await useCase.execute('student-1');
     expect(result).toBeNull();
-    expect(prisma.testSession.update).toHaveBeenCalledWith({
-      where: { id: 'sess-abandoned' },
+    expect(prisma.testSession.updateMany).toHaveBeenCalledWith({
+      where: { id: 'sess-abandoned', status: SessionStatus.IN_PROGRESS },
       data: expect.objectContaining({
         status: SessionStatus.ABANDONED,
         stoppingReason: StoppingReason.TIMEOUT,
@@ -92,6 +92,21 @@ describe('GetActiveSessionUseCase', () => {
     });
     expect(cacheService.deleteState).toHaveBeenCalledWith('sess-abandoned');
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
+  });
+
+  it('khi updateMany count === 0 (race condition): không xóa cache và vẫn trả null', async () => {
+    prisma.testSession.updateMany.mockResolvedValue({ count: 0 });
+    prisma.testSession.findFirst.mockResolvedValue({
+      id: 'sess-race',
+      examRoundId: 'round-1',
+      startedAt: new Date(Date.now() - 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() - 120 * 1000),
+      responses: [{ thetaAfter: -0.2, seAfter: 0.7 }],
+    });
+
+    const result = await useCase.execute('student-1');
+    expect(result).toBeNull();
+    expect(cacheService.deleteState).not.toHaveBeenCalled();
   });
 
   it('quá hạn và >= minItems: dùng thetaAfter/seAfter cuối cùng và fallback thetaInit + priorSD (không dùng 0.35)', async () => {

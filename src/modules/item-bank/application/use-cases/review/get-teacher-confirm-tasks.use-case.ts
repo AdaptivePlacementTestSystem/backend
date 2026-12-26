@@ -20,6 +20,7 @@ export class GetTeacherConfirmTasksUseCase {
         OR: [
           { status: ItemStatus.FIRST_APPROVED },
           { status: ItemStatus.SECOND_APPROVED },
+          { status: ItemStatus.FINAL_APPROVED },
           {
             status: ItemStatus.REJECTED,
             secondReview: { path: ['action'], equals: ReviewAction.REMOVE },
@@ -74,7 +75,10 @@ export class GetTeacherConfirmTasksUseCase {
       for (const item of data.items) {
         if (item.status === ItemStatus.FIRST_APPROVED) {
           pendingCount++;
-        } else if (item.status === ItemStatus.SECOND_APPROVED) {
+        } else if (
+          item.status === ItemStatus.SECOND_APPROVED ||
+          item.status === ItemStatus.FINAL_APPROVED
+        ) {
           confirmedCount++;
         } else if (item.status === ItemStatus.REJECTED) {
           removedCount++;

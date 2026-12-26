@@ -128,7 +128,7 @@ describe('GetSystemOverviewUseCase', () => {
     });
   });
 
-  it('lô cần xử lý: chỉ READY_TO_ASSIGN, READY_TO_FINALIZE, FAILED, PARTIAL, PARTIALLY_IMPORTED (không có IN_REVIEW)', async () => {
+  it('lô cần xử lý: gồm READY_TO_ASSIGN, READY_TO_FINALIZE, FINAL_CHECKED, FAILED, PARTIAL, PARTIALLY_IMPORTED (không có IN_REVIEW)', async () => {
     prisma.itemBatch.count.mockResolvedValue(3);
 
     const result = await useCase.execute(undefined, NOW);
@@ -139,6 +139,7 @@ describe('GetSystemOverviewUseCase', () => {
     });
     expect([...BATCH_STATUSES_NEEDING_ACTION].sort()).toEqual([
       'FAILED',
+      'FINAL_CHECKED',
       'PARTIAL',
       'PARTIALLY_IMPORTED',
       'READY_TO_ASSIGN',

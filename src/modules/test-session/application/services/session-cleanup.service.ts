@@ -81,14 +81,35 @@ export class SessionCleanupService {
         stoppingReason: StoppingReason.TIMEOUT,
       };
     } else {
-      await this.prisma.testSession.update({
-        where: { id: session.id },
+      const updated = await this.prisma.testSession.updateMany({
+        where: {
+          id: session.id,
+          status: SessionStatus.IN_PROGRESS as any,
+        },
         data: {
           status: SessionStatus.ABANDONED as any,
           stoppingReason: StoppingReason.TIMEOUT as any,
           completedAt: new Date(),
         },
       });
+
+      if (updated.count === 0) {
+        const latest =
+          typeof this.prisma.testSession.findUnique === 'function'
+            ? await this.prisma.testSession.findUnique({
+                where: { id: session.id },
+                select: { status: true, stoppingReason: true },
+              })
+            : null;
+        return {
+          isExpired: true,
+          status: (latest?.status as SessionStatus) ?? SessionStatus.ABANDONED,
+          stoppingReason:
+            (latest?.stoppingReason as StoppingReason) ??
+            StoppingReason.TIMEOUT,
+        };
+      }
+
       await this.cacheService.deleteState(session.id);
 
       return {

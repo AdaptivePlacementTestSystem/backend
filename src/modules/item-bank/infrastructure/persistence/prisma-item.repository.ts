@@ -12,6 +12,9 @@ import {
   ItemBatchSource,
 } from '@apt/shared-types';
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class PrismaItemRepository implements IItemRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -40,14 +43,20 @@ export class PrismaItemRepository implements IItemRepository {
           { batch: { confirmerId: options.assignedTeacherId } },
         ],
       });
+      andConditions.push({ status: { not: ItemStatus.AI_REJECTED } });
     }
     if (options?.q) {
-      andConditions.push({
-        OR: [
-          { content: { contains: options.q, mode: 'insensitive' } },
-          { topicTag: { contains: options.q, mode: 'insensitive' } },
-        ],
-      });
+      const q = options.q.trim();
+      if (q) {
+        const qOr: any[] = [
+          { content: { contains: q, mode: 'insensitive' } },
+          { topicTag: { contains: q, mode: 'insensitive' } },
+        ];
+        if (UUID_RE.test(q)) {
+          qOr.push({ id: q });
+        }
+        andConditions.push({ OR: qOr });
+      }
     }
     if (andConditions.length > 0) {
       where.AND = andConditions;

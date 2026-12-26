@@ -1,10 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ParseUUIDPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  ParseUUIDPipe,
+} from '@nestjs/common';
+import {
+  CEFRLevel,
+  ItemBatchSource,
+  ItemStatus,
+  Skill,
+} from '@apt/shared-types';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { ItemBankController } from './item-bank.controller';
 import { JwtPayload } from '../../../shared/decorators/current-user.decorator';
 import { UserRole } from '../../auth/domain/enums/user-role.enum';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 describe('ItemBankController', () => {
   let controller: ItemBankController;
@@ -110,6 +120,54 @@ describe('ItemBankController', () => {
 
       expect(itemServiceMock.listItems).toHaveBeenCalledWith(
         expect.objectContaining({ limit: 100, offset: 100 }),
+      );
+    });
+
+    it.each([
+      ['status', ['INVALID', undefined, undefined, undefined]],
+      ['skill', [undefined, 'INVALID', undefined, undefined]],
+      ['cefr', [undefined, undefined, 'INVALID', undefined]],
+      ['source', [undefined, undefined, undefined, 'INVALID']],
+    ])(
+      'ADM-M2: ném BadRequestException khi query %s không thuộc enum',
+      async (_, [status, skill, cefr, source]) => {
+        await expect(
+          controller.listItems(
+            adminUser,
+            status as never,
+            skill as never,
+            cefr as never,
+            source as never,
+          ),
+        ).rejects.toThrow(BadRequestException);
+        expect(itemServiceMock.listItems).not.toHaveBeenCalled();
+      },
+    );
+
+    it('ADM-M2: chấp nhận các enum hợp lệ kèm q, page, limit', async () => {
+      itemServiceMock.listItems.mockResolvedValue({ items: [], total: 0 });
+
+      await controller.listItems(
+        adminUser,
+        ItemStatus.FINAL_APPROVED,
+        Skill.GRAMMAR,
+        CEFRLevel.B1,
+        ItemBatchSource.AI_GENERATED,
+        '  tenses  ',
+        '2',
+        '20',
+      );
+
+      expect(itemServiceMock.listItems).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: ItemStatus.FINAL_APPROVED,
+          skill: Skill.GRAMMAR,
+          cefrTarget: CEFRLevel.B1,
+          source: ItemBatchSource.AI_GENERATED,
+          q: 'tenses',
+          limit: 20,
+          offset: 20,
+        }),
       );
     });
   });

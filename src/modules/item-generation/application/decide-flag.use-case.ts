@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
+import { runSerializableTransaction } from '../../../shared/prisma/serializable-transaction.util';
 
 export type FlagDecision = 'IMPORT' | 'REJECT';
 
@@ -27,7 +27,8 @@ export class DecideFlagUseCase {
       throw new BadRequestException('Comment phải là chuỗi');
     if (decision === 'REJECT' && !comment?.trim())
       throw new BadRequestException('Bắt buộc nhập lý do loại câu');
-    return this.prisma.$transaction(
+    return runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const batch = await tx.itemBatch.findUnique({
           where: { id: batchId },
@@ -108,7 +109,10 @@ export class DecideFlagUseCase {
         }
         return { itemId, decision };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Lô câu hỏi đang được cập nhật đồng thời; vui lòng thử lại.',
+      },
     );
   }
 }

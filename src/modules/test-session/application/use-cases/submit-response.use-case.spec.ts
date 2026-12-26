@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ErrorCode, ItemStatus } from '@apt/shared-types';
 import { SubmitResponseUseCase } from './submit-response.use-case';
@@ -478,5 +478,45 @@ describe('SubmitResponseUseCase — seHistory cho Outlier Early Stop (DC-46)', (
       }),
     );
     expect(cacheService.deleteState).not.toHaveBeenCalled();
+  });
+
+  it('S-H2: khi có SessionCleanupService và phiên đã hết hạn -> ném 409 SESSION_EXPIRED trước khi chấm điểm/lưu DB', async () => {
+    const expiredSession = buildSession(
+      [0.9, 0.8],
+      new Date(Date.now() - 120_000),
+    );
+    sessionRepository.findById.mockResolvedValue(expiredSession);
+    const cleanupService = {
+      cleanupIfExpired: vi.fn().mockResolvedValue({
+        isExpired: true,
+        status: SessionStatus.ABANDONED,
+        stoppingReason: StoppingReason.TIMEOUT,
+      }),
+    };
+    const useCaseWithCleanup = new SubmitResponseUseCase(
+      sessionRepository,
+      cacheService,
+      catEngineService,
+      itemRepository,
+      computeResultUseCase,
+      undefined,
+      cleanupService as any,
+    );
+
+    const error = await useCaseWithCleanup
+      .execute({
+        sessionId: 'session-1',
+        itemId: 'item-3',
+        response: 'A',
+      })
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getResponse()).toMatchObject({
+      code: ErrorCode.SESSION_EXPIRED,
+      details: { sessionStatus: SessionStatus.ABANDONED },
+    });
+    expect(cacheService.getState).not.toHaveBeenCalled();
+    expect(sessionRepository.recordResponse).not.toHaveBeenCalled();
   });
 });

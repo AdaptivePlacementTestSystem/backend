@@ -70,17 +70,23 @@ export class GetActiveSessionUseCase {
           seFinal,
           StoppingReason.TIMEOUT as any,
         );
+        await this.cacheService.deleteState(activeSession.id);
       } else {
-        await this.prisma.testSession.update({
-          where: { id: activeSession.id },
+        const updated = await this.prisma.testSession.updateMany({
+          where: {
+            id: activeSession.id,
+            status: SessionStatus.IN_PROGRESS as any,
+          },
           data: {
             status: SessionStatus.ABANDONED as any,
             stoppingReason: StoppingReason.TIMEOUT as any,
             completedAt: new Date(),
           },
         });
+        if (updated.count > 0) {
+          await this.cacheService.deleteState(activeSession.id);
+        }
       }
-      await this.cacheService.deleteState(activeSession.id);
       return null;
     }
 

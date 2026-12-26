@@ -20,6 +20,7 @@ import {
 export const BATCH_STATUSES_NEEDING_ACTION = [
   ItemBatchStatus.READY_TO_ASSIGN,
   ItemBatchStatus.READY_TO_FINALIZE,
+  ItemBatchStatus.FINAL_CHECKED,
   ItemBatchStatus.FAILED,
   ItemBatchStatus.PARTIAL,
   ItemBatchStatus.PARTIALLY_IMPORTED,

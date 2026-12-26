@@ -1,3 +1,5 @@
+import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import { ReassignBatchUseCase } from './reassign-batch.use-case';
 
@@ -77,10 +79,12 @@ describe('giao lại câu DRAFT', () => {
     ).rejects.toThrow();
     expect(tx.item.updateMany).not.toHaveBeenCalled();
   });
-  it('không giao lại câu đã loại hoặc đã qua vòng A', async () => {
+  it('không giao lại câu đã loại hoặc đã qua vòng A (thông báo tiếng Việt)', async () => {
     const { service, tx } = setup();
     tx.item.findMany.mockResolvedValue([]);
-    await expect(service.execute('batch', 'admin', input)).rejects.toThrow();
+    await expect(service.execute('batch', 'admin', input)).rejects.toThrow(
+      'Không có câu chưa duyệt để giao lại',
+    );
     expect(tx.item.updateMany).not.toHaveBeenCalled();
     expect(tx.itemReviewEvent.createMany).not.toHaveBeenCalled();
   });
@@ -89,5 +93,39 @@ describe('giao lại câu DRAFT', () => {
     tx.item.updateMany.mockResolvedValue({ count: 1 });
     await expect(service.execute('batch', 'admin', input)).rejects.toThrow();
     expect(tx.itemReviewEvent.createMany).not.toHaveBeenCalled();
+  });
+  it('tự thử lại khi gặp xung đột tuần tự hóa Prisma P2034 và giao lại thành công (Issue #83)', async () => {
+    const p2034 = new Prisma.PrismaClientKnownRequestError(
+      'Write conflict or deadlock',
+      { code: 'P2034', clientVersion: '6.4.1' },
+    );
+    const { tx, notifications } = setup();
+    const $transaction = vi
+      .fn()
+      .mockRejectedValueOnce(p2034)
+      .mockImplementationOnce((fn: (client: unknown) => unknown) => fn(tx));
+    const service = new ReassignBatchUseCase(
+      { $transaction } as never,
+      notifications as never,
+    );
+
+    await expect(service.execute('batch', 'admin', input)).resolves.toEqual({
+      reassigned: 2,
+    });
+    expect($transaction).toHaveBeenCalledTimes(2);
+    expect(notifications.assigned).toHaveBeenCalledWith('batch');
+  });
+  it('chuyển P2034 dai dẳng thành ConflictException (409) thay vì 500 (Issue #83)', async () => {
+    const p2034 = new Prisma.PrismaClientKnownRequestError(
+      'Write conflict or deadlock',
+      { code: 'P2034', clientVersion: '6.4.1' },
+    );
+    const $transaction = vi.fn().mockRejectedValue(p2034);
+    const service = new ReassignBatchUseCase({ $transaction } as never);
+
+    await expect(service.execute('batch', 'admin', input)).rejects.toThrow(
+      ConflictException,
+    );
+    expect($transaction).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,5 +1,6 @@
 ﻿import { effectiveStatus } from '../../domain/effective-status';
 import { Injectable } from '@nestjs/common';
+import { ExamRoundStatus } from '@apt/shared-types';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 
 export interface StudentExamRoundDto {
@@ -21,7 +22,10 @@ export class GetStudentExamRoundsUseCase {
 
   async execute(studentId: string): Promise<StudentExamRoundDto[]> {
     const participants = await this.prisma.examRoundParticipant.findMany({
-      where: { studentId },
+      where: {
+        studentId,
+        round: { status: { not: ExamRoundStatus.DRAFT } },
+      },
       include: {
         round: true,
         sessions: {

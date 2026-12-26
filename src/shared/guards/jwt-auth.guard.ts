@@ -33,7 +33,11 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   ): TUser {
     if (err || !user) {
       throw (
-        err || new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn')
+        err ||
+        new UnauthorizedException({
+          code: ErrorCode.UNAUTHENTICATED,
+          message: 'Token không hợp lệ hoặc đã hết hạn',
+        })
       );
     }
 

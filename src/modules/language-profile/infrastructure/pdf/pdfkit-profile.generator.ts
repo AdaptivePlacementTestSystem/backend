@@ -4,6 +4,10 @@ import * as path from 'node:path';
 import PDFDocument from 'pdfkit';
 import { formatCefrLabel } from '../../../../shared/utils/cefr-label.util';
 import {
+  formatRecommendationTopics,
+  formatTopicLabel,
+} from '../../../../shared/utils/topic-label.util';
+import {
   IProfilePdfGenerator,
   ProfilePdfData,
 } from '../../domain/ports/profile-pdf-generator.port';
@@ -252,26 +256,95 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
         const cefrLabel = formatCefrLabel(latest.cefrLevel);
         const thetaSign = latest.theta >= 0 ? '+' : '';
         const [ciLow, ciHigh] = latest.confidenceInterval95;
+
+        const metricX = left + 148;
+        const metricW = contentWidth - 164;
+        const metricLineGap = 4;
+        const verticalPadding = 28;
+
+        const headingText = `Năng lực ước lượng (Rasch Theta): ${thetaSign}${latest.theta.toFixed(2)}  ±  ${latest.standardError.toFixed(2)} SE`;
+        const metaLine1 = `Khoảng tin cậy 95% CI: [${ciLow.toFixed(2)}, ${ciHigh.toFixed(2)}]   •   Số câu hỏi: ${latest.itemsAdministered ?? '—'} câu`;
+        const metaLine2 = `Hoàn thành: ${formatDateTimeVi(latest.completedAt)}`;
+        const confLabel =
+          (latest.cefrConfidence && CONFIDENCE_LABELS[latest.cefrConfidence]) ||
+          'Đánh giá theo mô hình Rasch 1PL';
+        const confidenceText = `Độ tin cậy: ${confLabel}`;
+        const desc = CEFR_DESCRIPTIONS[latest.cefrLevel] ?? '';
+
+        const headingHeight = doc
+          .font(fontBold)
+          .fontSize(10.5)
+          .heightOfString(headingText, { width: metricW });
+        const meta1Height = doc
+          .font(fontRegular)
+          .fontSize(9)
+          .heightOfString(metaLine1, { width: metricW });
+        const meta2Height = doc
+          .font(fontRegular)
+          .fontSize(9)
+          .heightOfString(metaLine2, { width: metricW });
+        const confidenceHeight = doc
+          .font(fontMedium)
+          .fontSize(9)
+          .heightOfString(confidenceText, { width: metricW });
+        const descHeight = desc
+          ? doc
+              .font(fontItalic)
+              .fontSize(8.8)
+              .heightOfString(desc, { width: metricW })
+          : 0;
+
+        const metricHeights = [
+          headingHeight,
+          meta1Height,
+          meta2Height,
+          confidenceHeight,
+          ...(desc ? [descHeight] : []),
+        ];
+        const totalMetricsHeight =
+          metricHeights.reduce((sum, height) => sum + height, 0) +
+          metricLineGap * (metricHeights.length - 1);
+        const cardHeight = Math.max(
+          108,
+          Math.ceil(totalMetricsHeight + verticalPadding),
+        );
+
+        ensureSpace(cardHeight + 14);
         const cardTop = doc.y;
 
         doc
           .save()
-          .roundedRect(left, cardTop, contentWidth, 106, 8)
+          .roundedRect(left, cardTop, contentWidth, cardHeight, 8)
           .fillAndStroke(COLORS.lightBg, COLORS.border)
           .restore();
 
-        // Ô huy hiệu CEFR bên trái
+        // Ô huy hiệu CEFR bên trái — căn giữa theo chiều dọc trong thẻ
+        const badgeHeight = 78;
+        const badgeTop = cardTop + (cardHeight - badgeHeight) / 2;
         doc
           .save()
-          .roundedRect(left + 14, cardTop + 14, 118, 78, 8)
+          .roundedRect(left + 14, badgeTop, 118, badgeHeight, 8)
           .fill(COLORS.primary)
           .restore();
+
+        const badgeLabelText = 'TRÌNH ĐỘ CEFR';
+        const badgeLabelHeight = doc
+          .font(fontMedium)
+          .fontSize(8.5)
+          .heightOfString(badgeLabelText, { width: 118, align: 'center' });
+        const badgeCefrHeight = doc
+          .font(fontBold)
+          .fontSize(26)
+          .heightOfString(cefrLabel, { width: 118, align: 'center' });
+        const badgeContentHeight = badgeLabelHeight + 4 + badgeCefrHeight;
+        const badgeLabelY =
+          badgeTop + Math.max(8, (badgeHeight - badgeContentHeight) / 2);
 
         doc
           .font(fontMedium)
           .fontSize(8.5)
           .fillColor('#dbe1ff')
-          .text('TRÌNH ĐỘ CEFR', left + 14, cardTop + 24, {
+          .text(badgeLabelText, left + 14, badgeLabelY, {
             width: 118,
             align: 'center',
           });
@@ -280,60 +353,50 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
           .font(fontBold)
           .fontSize(26)
           .fillColor(COLORS.white)
-          .text(cefrLabel, left + 14, cardTop + 40, {
+          .text(cefrLabel, left + 14, badgeLabelY + badgeLabelHeight + 4, {
             width: 118,
             align: 'center',
           });
 
-        // Chỉ số Rasch bên phải
-        const metricX = left + 148;
-        const metricW = contentWidth - 164;
-
+        // Các dòng chỉ số Rasch bên phải — vẽ tuần tự theo chiều cao đo được
+        let metricY = cardTop + verticalPadding / 2;
         doc
           .font(fontBold)
           .fontSize(10.5)
           .fillColor(COLORS.navy)
-          .text(
-            `Năng lực ước lượng (Rasch θ): ${thetaSign}${latest.theta.toFixed(2)}  ±  ${latest.standardError.toFixed(2)} SE`,
-            metricX,
-            cardTop + 16,
-            { width: metricW },
-          );
+          .text(headingText, metricX, metricY, { width: metricW });
+        metricY += headingHeight + metricLineGap;
 
         doc
           .font(fontRegular)
           .fontSize(9)
           .fillColor(COLORS.muted)
-          .text(
-            `Khoảng tin cậy 95% CI: [${ciLow.toFixed(2)}, ${ciHigh.toFixed(2)}]` +
-              `   •   Số câu hỏi: ${latest.itemsAdministered ?? '—'} câu` +
-              `   •   Hoàn thành: ${formatDateTimeVi(latest.completedAt)}`,
-            metricX,
-            cardTop + 34,
-            { width: metricW },
-          );
+          .text(metaLine1, metricX, metricY, { width: metricW });
+        metricY += meta1Height + metricLineGap;
 
-        const confLabel =
-          (latest.cefrConfidence && CONFIDENCE_LABELS[latest.cefrConfidence]) ||
-          'Đánh giá theo mô hình Rasch 1PL';
+        doc
+          .font(fontRegular)
+          .fontSize(9)
+          .fillColor(COLORS.muted)
+          .text(metaLine2, metricX, metricY, { width: metricW });
+        metricY += meta2Height + metricLineGap;
+
         doc
           .font(fontMedium)
           .fontSize(9)
           .fillColor(COLORS.teal)
-          .text(`Độ tin cậy: ${confLabel}`, metricX, cardTop + 52, {
-            width: metricW,
-          });
+          .text(confidenceText, metricX, metricY, { width: metricW });
+        metricY += confidenceHeight + metricLineGap;
 
-        const desc = CEFR_DESCRIPTIONS[latest.cefrLevel] ?? '';
         if (desc) {
           doc
             .font(fontItalic)
             .fontSize(8.8)
             .fillColor(COLORS.text)
-            .text(desc, metricX, cardTop + 69, { width: metricW });
+            .text(desc, metricX, metricY, { width: metricW });
         }
 
-        doc.y = cardTop + 120;
+        doc.y = cardTop + cardHeight + 14;
 
         // ===== 4. PHÂN TÍCH THEO KỸ NĂNG =====
         if (latest.skillProfiles.length > 0) {
@@ -443,54 +506,68 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
             .text('3. ĐIỂM CẦN CẢI THIỆN & GỢI Ý HỌC TẬP', left, doc.y);
           doc.y += 6;
 
-          if (latest.errorPatterns.length > 0) {
+          const drawBulletSection = (heading: string, items: string[]) => {
+            if (items.length === 0) return;
+            const headingHeight = doc
+              .font(fontMedium)
+              .fontSize(9.5)
+              .heightOfString(heading, { width: contentWidth });
+            const bulletWidth = contentWidth - 14;
+            const firstBulletHeight = doc
+              .font(fontRegular)
+              .fontSize(9)
+              .heightOfString(`•  ${items[0]}`, { width: bulletWidth });
+            ensureSpace(headingHeight + 3 + firstBulletHeight);
             doc
               .font(fontMedium)
               .fontSize(9.5)
               .fillColor(COLORS.primary)
-              .text('Các chủ đề hay sai:', left, doc.y);
+              .text(heading, left, doc.y);
             doc.y += 3;
-            latest.errorPatterns.slice(0, 6).forEach((ep) => {
+
+            items.forEach((item) => {
+              const bulletText = `•  ${item}`;
+              const bulletHeight = doc
+                .font(fontRegular)
+                .fontSize(9)
+                .heightOfString(bulletText, { width: bulletWidth });
+              ensureSpace(bulletHeight);
+              doc
+                .font(fontRegular)
+                .fontSize(9)
+                .fillColor(COLORS.text)
+                .text(bulletText, left + 10, doc.y, {
+                  width: bulletWidth,
+                });
+            });
+          };
+
+          if (latest.errorPatterns.length > 0) {
+            const errorItems = latest.errorPatterns.slice(0, 6).map((ep) => {
               const rate =
                 typeof ep.errorRate === 'number'
                   ? ` — tỷ lệ sai ${Math.round(ep.errorRate <= 1 ? ep.errorRate * 100 : ep.errorRate)}%`
                   : ep.errorCount && ep.totalCount
                     ? ` — sai ${ep.errorCount}/${ep.totalCount} câu`
                     : '';
-              doc
-                .font(fontRegular)
-                .fontSize(9)
-                .fillColor(COLORS.text)
-                .text(`•  ${ep.topic}${rate}`, left + 10, doc.y, {
-                  width: contentWidth - 14,
-                });
+              const topicLabel = formatTopicLabel(ep.topic) || ep.topic;
+              return `${topicLabel}${rate}`;
             });
+            drawBulletSection('Các chủ đề hay sai:', errorItems);
             doc.y += 6;
           }
 
           if (latest.recommendations.length > 0) {
-            doc
-              .font(fontMedium)
-              .fontSize(9.5)
-              .fillColor(COLORS.primary)
-              .text('Khuyến nghị lộ trình:', left, doc.y);
-            doc.y += 3;
-            latest.recommendations.slice(0, 5).forEach((rec) => {
-              doc
-                .font(fontRegular)
-                .fontSize(9)
-                .fillColor(COLORS.text)
-                .text(`•  ${rec}`, left + 10, doc.y, {
-                  width: contentWidth - 14,
-                });
-            });
+            const recItems = latest.recommendations
+              .slice(0, 5)
+              .map((rec) => formatRecommendationTopics(rec));
+            drawBulletSection('Khuyến nghị lộ trình:', recItems);
           }
           doc.y += 12;
         }
       }
 
       // ===== 6. LỊCH SỬ CÁC PHIÊN THI CAT =====
-      ensureSpace(90);
       const historySectionNo =
         data.latest &&
         (data.latest.errorPatterns.length > 0 ||
@@ -499,15 +576,58 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
           : data.latest && data.latest.skillProfiles.length > 0
             ? '3'
             : '2';
+      const historyHeadingText = `${historySectionNo}. LỊCH SỬ ĐÁNH GIÁ CAT`;
+      const historyRows = data.history.slice(0, 12).map((row) => {
+        const examTitle = row.examRoundTitle || 'Kỳ thi xếp lớp';
+        const thetaStr =
+          row.theta != null
+            ? `${row.theta >= 0 ? '+' : ''}${row.theta.toFixed(2)}${row.standardError != null ? ` (±${row.standardError.toFixed(2)})` : ''}`
+            : '—';
+        const cefrText = row.cefrLevel ? formatCefrLabel(row.cefrLevel) : '—';
+        const statusLabel = STATUS_LABELS[row.status] ?? row.status;
+
+        const examTitleHeight = doc
+          .font(fontRegular)
+          .fontSize(8.5)
+          .heightOfString(examTitle, { width: 170 });
+        const cefrHeight = doc
+          .font(fontBold)
+          .fontSize(8.5)
+          .heightOfString(cefrText, { width: 48 });
+        const thetaHeight = doc
+          .font(fontRegular)
+          .fontSize(8.5)
+          .heightOfString(thetaStr, { width: 82 });
+        const statusHeight = doc
+          .font(fontRegular)
+          .fontSize(8.5)
+          .heightOfString(statusLabel, { width: 66 });
+        const rowHeight = Math.max(
+          24,
+          Math.ceil(
+            Math.max(examTitleHeight, cefrHeight, thetaHeight, statusHeight),
+          ) + 12,
+        );
+        return { row, examTitle, thetaStr, cefrText, statusLabel, rowHeight };
+      });
+      const historyHeadingHeight = doc
+        .font(fontBold)
+        .fontSize(11)
+        .heightOfString(historyHeadingText, { width: contentWidth });
+      ensureSpace(
+        historyHeadingHeight +
+          6 +
+          (historyRows.length > 0 ? 24 + historyRows[0].rowHeight : 24),
+      );
 
       doc
         .font(fontBold)
         .fontSize(11)
         .fillColor(COLORS.navy)
-        .text(`${historySectionNo}. LỊCH SỬ ĐÁNH GIÁ CAT`, left, doc.y);
+        .text(historyHeadingText, left, doc.y);
       doc.y += 6;
 
-      if (data.history.length === 0) {
+      if (historyRows.length === 0) {
         doc
           .font(fontItalic)
           .fontSize(9.5)
@@ -515,84 +635,88 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
           .text('Chưa có lịch sử làm bài thi nào.', left, doc.y);
         doc.y += 18;
       } else {
-        const hTop = doc.y;
-        doc
-          .save()
-          .roundedRect(left, hTop, contentWidth, 24, 4)
-          .fill(COLORS.navy)
-          .restore();
+        const drawHistoryHeader = (topY: number): number => {
+          doc
+            .save()
+            .roundedRect(left, topY, contentWidth, 24, 4)
+            .fill(COLORS.navy)
+            .restore();
 
-        doc
-          .font(fontBold)
-          .fontSize(8.5)
-          .fillColor(COLORS.white)
-          .text('Ngày thi', left + 8, hTop + 7, { width: 64 })
-          .text('Kỳ thi', left + 76, hTop + 7, { width: 170 })
-          .text('Số câu', left + 252, hTop + 7, { width: 46, align: 'center' })
-          .text('CEFR', left + 302, hTop + 7, { width: 48, align: 'center' })
-          .text('Rasch θ ± SE', left + 354, hTop + 7, {
-            width: 82,
-            align: 'center',
-          })
-          .text('Trạng thái', left + 438, hTop + 7, {
-            width: 66,
-            align: 'center',
-          });
+          doc
+            .font(fontBold)
+            .fontSize(8.5)
+            .fillColor(COLORS.white)
+            .text('Ngày thi', left + 8, topY + 7, { width: 64 })
+            .text('Kỳ thi', left + 76, topY + 7, { width: 170 })
+            .text('Số câu', left + 252, topY + 7, {
+              width: 46,
+              align: 'center',
+            })
+            .text('CEFR', left + 302, topY + 7, {
+              width: 48,
+              align: 'center',
+            })
+            .text('Rasch Theta ± SE', left + 354, topY + 7, {
+              width: 82,
+              align: 'center',
+            })
+            .text('Trạng thái', left + 438, topY + 7, {
+              width: 66,
+              align: 'center',
+            });
+          return topY + 24;
+        };
 
-        let hy = hTop + 24;
-        data.history.slice(0, 12).forEach((row, idx) => {
-          if (hy + 24 > doc.page.height - 62) {
+        let hy = drawHistoryHeader(doc.y);
+        historyRows.forEach((entry, idx) => {
+          const { row, examTitle, thetaStr, cefrText, statusLabel, rowHeight } =
+            entry;
+
+          if (hy + rowHeight > doc.page.height - 62) {
             doc.addPage();
-            hy = 48;
+            hy = drawHistoryHeader(48);
           }
+
           const bg = idx % 2 === 0 ? COLORS.white : COLORS.softBg;
           doc
             .save()
-            .rect(left, hy, contentWidth, 24)
+            .rect(left, hy, contentWidth, rowHeight)
             .fillAndStroke(bg, COLORS.border)
             .restore();
 
-          const thetaStr =
-            row.theta != null
-              ? `${row.theta >= 0 ? '+' : ''}${row.theta.toFixed(2)}${row.standardError != null ? ` (±${row.standardError.toFixed(2)})` : ''}`
-              : '—';
-
+          const cellY = hy + 6;
           doc
             .font(fontRegular)
             .fontSize(8.5)
             .fillColor(COLORS.text)
-            .text(formatDateVi(row.completedAt), left + 8, hy + 7, {
+            .text(formatDateVi(row.completedAt), left + 8, cellY, {
               width: 64,
             })
-            .text(row.examRoundTitle || 'Kỳ thi xếp lớp', left + 76, hy + 7, {
+            .text(examTitle, left + 76, cellY, {
               width: 170,
-              ellipsis: true,
-              lineBreak: false,
             })
-            .text(`${row.itemsAdministered}`, left + 252, hy + 7, {
+            .text(`${row.itemsAdministered}`, left + 252, cellY, {
               width: 46,
               align: 'center',
             })
             .font(fontBold)
             .fillColor(COLORS.primary)
-            .text(
-              row.cefrLevel ? formatCefrLabel(row.cefrLevel) : '—',
-              left + 302,
-              hy + 7,
-              { width: 48, align: 'center' },
-            )
+            .text(cefrText, left + 302, cellY, {
+              width: 48,
+              align: 'center',
+            })
             .font(fontRegular)
             .fillColor(COLORS.text)
-            .text(thetaStr, left + 354, hy + 7, {
+            .text(thetaStr, left + 354, cellY, {
               width: 82,
               align: 'center',
             })
-            .text(STATUS_LABELS[row.status] ?? row.status, left + 438, hy + 7, {
+            .text(statusLabel, left + 438, cellY, {
               width: 66,
               align: 'center',
             });
 
-          hy += 24;
+          hy += rowHeight;
         });
 
         doc.y = hy + 16;
@@ -638,6 +762,8 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
       const range = doc.bufferedPageRange();
       for (let i = range.start; i < range.start + range.count; i++) {
         doc.switchToPage(i);
+        const prevBottomMargin = doc.page.margins.bottom;
+        doc.page.margins.bottom = 0;
         doc
           .font(fontRegular)
           .fontSize(8)
@@ -646,14 +772,15 @@ export class PdfKitProfileGenerator implements IProfilePdfGenerator {
             `Adaptive Placement Test System • MSSV: ${data.student.studentCode || 'N/A'}`,
             left,
             doc.page.height - 32,
-            { width: contentWidth * 0.7 },
+            { width: contentWidth * 0.7, lineBreak: false },
           )
           .text(
             `Trang ${i + 1} / ${range.count}`,
             left + contentWidth * 0.7,
             doc.page.height - 32,
-            { width: contentWidth * 0.3, align: 'right' },
+            { width: contentWidth * 0.3, align: 'right', lineBreak: false },
           );
+        doc.page.margins.bottom = prevBottomMargin;
       }
 
       doc.end();

@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../../../shared/prisma/prisma.service';
 import { ReviewItemDetailDto, OptionMap } from '../../dto/teacher-review.dto';
-import { ErrorCode } from '@apt/shared-types';
+import { ErrorCode, ItemStatus } from '@apt/shared-types';
+import { mapSoftFlags } from './batch-review-helper';
 
 @Injectable()
 export class GetBatchItemsForReviewUseCase {
@@ -33,10 +34,12 @@ export class GetBatchItemsForReviewUseCase {
       where: {
         batchId,
         reviewerId: teacherId,
+        status: { not: ItemStatus.AI_REJECTED },
       },
       include: {
         explanation: true,
         checkResults: {
+          where: { level: 'SOFT' },
           select: {
             level: true,
             reasonCodes: true,
@@ -94,11 +97,7 @@ export class GetBatchItemsForReviewUseCase {
             }
           : null,
         hasEdited: Boolean(originalSnapshot),
-        flags: item.checkResults.map((cr) => ({
-          level: cr.level,
-          reasonCodes: cr.reasonCodes,
-          suspectedDuplicateId: cr.suspectedDuplicateId,
-        })),
+        flags: mapSoftFlags(item.checkResults ?? []),
       };
     });
 

@@ -104,4 +104,84 @@ describe('GetAdminBatchUseCase', () => {
     ).rejects.toThrow(NotFoundException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('ưu tiên hạn vòng A và B mới nhất từ sự kiện UPDATE_DUE_DATE (ADM_027)', async () => {
+    const prisma = {
+      itemBatch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'batch',
+          status: 'IN_REVIEW',
+          confirmer: { id: 'gv-b', fullName: 'GV B' },
+        }),
+      },
+      item: {
+        findMany: vi.fn().mockReturnValue('items'),
+        count: vi.fn().mockReturnValue('count'),
+        groupBy: vi.fn().mockReturnValue('group'),
+      },
+      itemReviewEvent: { findMany: vi.fn().mockReturnValue('events') },
+      $transaction: vi.fn().mockResolvedValue([
+        [
+          {
+            id: 'item-1',
+            firstReview: { dueAt: '2026-12-28T08:00:00.000Z' },
+            secondReview: { dueAt: '2026-12-29T08:00:00.000Z' },
+          },
+        ],
+        1,
+        [{ status: 'FIRST_APPROVED', _count: { _all: 1 } }],
+        [
+          {
+            action: 'UPDATE_DUE_DATE',
+            details: {
+              newDueDates: {
+                firstDueAt: '2026-12-30T15:04:00.000Z',
+                secondDueAt: '2026-12-31T15:04:00.000Z',
+              },
+            },
+          },
+        ],
+      ]),
+    };
+    const result = await new GetAdminBatchUseCase(
+      prisma as unknown as PrismaService,
+    ).execute('batch', 1, 10);
+    expect(result.batch.firstDueAt).toBe('2026-12-30T15:04:00.000Z');
+    expect(result.batch.secondDueAt).toBe('2026-12-31T15:04:00.000Z');
+  });
+
+  it('lấy hạn vòng A và B từ câu đã giao khi chưa có sự kiện đổi hạn', async () => {
+    const prisma = {
+      itemBatch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'batch',
+          status: 'IN_REVIEW',
+          confirmer: { id: 'gv-b', fullName: 'GV B' },
+        }),
+      },
+      item: {
+        findMany: vi.fn().mockReturnValue('items'),
+        count: vi.fn().mockReturnValue('count'),
+        groupBy: vi.fn().mockReturnValue('group'),
+      },
+      itemReviewEvent: { findMany: vi.fn().mockReturnValue('events') },
+      $transaction: vi.fn().mockResolvedValue([
+        [
+          {
+            id: 'item-1',
+            firstReview: { dueAt: '2026-12-28T08:00:00.000Z' },
+            secondReview: { dueAt: '2026-12-29T08:00:00.000Z' },
+          },
+        ],
+        1,
+        [{ status: 'DRAFT', _count: { _all: 1 } }],
+        [],
+      ]),
+    };
+    const result = await new GetAdminBatchUseCase(
+      prisma as unknown as PrismaService,
+    ).execute('batch', 1, 10);
+    expect(result.batch.firstDueAt).toBe('2026-12-28T08:00:00.000Z');
+    expect(result.batch.secondDueAt).toBe('2026-12-29T08:00:00.000Z');
+  });
 });
