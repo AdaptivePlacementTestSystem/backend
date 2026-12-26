@@ -5,8 +5,9 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, UserRole } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
+import { runSerializableTransaction } from '../../../shared/prisma/serializable-transaction.util';
 import { ReviewNotificationsService } from './review-notifications.service';
 
 export type ReassignRequest = {
@@ -38,7 +39,8 @@ export class ReassignBatchUseCase {
       input.reason.length > 500
     )
       throw new BadRequestException('Cần lý do giao lại không quá 500 ký tự');
-    const result = await this.prisma.$transaction(
+    const result = await runSerializableTransaction(
+      this.prisma,
       async (tx) => {
         const batch = await tx.itemBatch.findUnique({
           where: { id: batchId },
@@ -66,7 +68,7 @@ export class ReassignBatchUseCase {
           select: { id: true },
         });
         if (!items.length)
-          throw new ConflictException('Không có câu DRAFT để giao lại');
+          throw new ConflictException('Không có câu chưa duyệt để giao lại');
         const ids = items.map((item) => item.id);
         const changed = await tx.item.updateMany({
           where: {
@@ -101,7 +103,10 @@ export class ReassignBatchUseCase {
         });
         return { reassigned: ids.length };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        conflictMessage:
+          'Lô câu hỏi đang được cập nhật đồng thời; vui lòng thử giao lại.',
+      },
     );
     if (this.notifications)
       void this.notifications.assigned(batchId).catch(() => undefined);
