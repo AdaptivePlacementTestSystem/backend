@@ -56,6 +56,14 @@ describe('GetStudentExamRoundsUseCase', () => {
 
     const result = await useCase.execute('student-1');
 
+    expect(prisma.examRoundParticipant.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          studentId: 'student-1',
+          round: { status: { not: 'DRAFT' } },
+        },
+      }),
+    );
     expect(result).toHaveLength(2);
     expect(result[0].title).toBe('Kỳ thi phân lớp đợt 1');
     expect(result[0].sessionStatus).toBe('COMPLETED');

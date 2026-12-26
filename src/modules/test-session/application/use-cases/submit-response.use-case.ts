@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
   Inject,
   Optional,
@@ -17,6 +18,7 @@ import { CatEngineService } from '../../../cat-engine/application/services/cat-e
 import type { IItemRepository } from '../../../item-bank/domain/repositories/item.repository.interface';
 import { SessionResponseEntity } from '../../domain/entities/session-response.entity';
 import { ComputeResultUseCase } from './compute-result.use-case';
+import { SessionCleanupService } from '../services/session-cleanup.service';
 import { randomUUID } from 'crypto';
 
 import {
@@ -64,12 +66,25 @@ export class SubmitResponseUseCase {
     private readonly itemRepository: IItemRepository,
     private readonly computeResultUseCase: ComputeResultUseCase,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly sessionCleanupService?: SessionCleanupService,
   ) {}
 
   async execute(dto: SubmitResponseDto): Promise<SubmitResponseResult> {
     const session = await this.sessionRepository.findById(dto.sessionId);
     if (!session || session.status !== SessionStatus.IN_PROGRESS) {
       throw new BadRequestException('Phiên thi không tồn tại hoặc đã kết thúc');
+    }
+
+    if (this.sessionCleanupService) {
+      const cleanup =
+        await this.sessionCleanupService.cleanupIfExpired(session);
+      if (cleanup.isExpired) {
+        throw new ConflictException({
+          code: ErrorCode.SESSION_EXPIRED,
+          message: 'Bài thi đã hết thời gian làm bài.',
+          details: { sessionStatus: cleanup.status },
+        });
+      }
     }
 
     let cacheState = await this.cacheService.getState(dto.sessionId);

@@ -53,12 +53,10 @@ export async function lockAndAssertBatchInReview(
 export async function finalizeBatchIfNoPending(
   tx: any,
   batchId: string,
-  excludeItemId?: string,
 ): Promise<boolean> {
   const remainingUnfinished = await tx.item.count({
     where: {
       batchId,
-      ...(excludeItemId ? { id: { not: excludeItemId } } : {}),
       status: {
         in: [ItemStatus.DRAFT, ItemStatus.FIRST_APPROVED],
       },
@@ -87,4 +85,27 @@ export async function finalizeBatchIfNoPending(
   });
 
   return true;
+}
+
+/**
+ * T-H1: Chỉ giữ cờ SOFT, loại bỏ marker PASS `INDEPENDENT_ANSWER_CHECKED`
+ * và bỏ qua các bản ghi không còn mã lý do nào sau khi lọc.
+ */
+export function mapSoftFlags(
+  checkResults: Array<{
+    level: string;
+    reasonCodes: string[];
+    suspectedDuplicateId: string | null;
+  }>,
+) {
+  return checkResults
+    .filter((cr) => cr.level === 'SOFT')
+    .map((cr) => ({
+      level: cr.level,
+      reasonCodes: cr.reasonCodes.filter(
+        (code) => code !== 'INDEPENDENT_ANSWER_CHECKED',
+      ),
+      suspectedDuplicateId: cr.suspectedDuplicateId,
+    }))
+    .filter((cr) => cr.reasonCodes.length > 0);
 }

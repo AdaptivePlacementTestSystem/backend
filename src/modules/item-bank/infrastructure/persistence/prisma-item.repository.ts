@@ -43,6 +43,7 @@ export class PrismaItemRepository implements IItemRepository {
           { batch: { confirmerId: options.assignedTeacherId } },
         ],
       });
+      andConditions.push({ status: { not: ItemStatus.AI_REJECTED } });
     }
     if (options?.q) {
       const q = options.q.trim();

@@ -24,6 +24,26 @@ describe('GetExamRoundDetailUseCase', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
+  it('S-M1: ẩn kỳ thi DRAFT với STUDENT (ném 404 trước khi kiểm tra participant)', async () => {
+    const findParticipant = vi.fn();
+    const prisma = {
+      examRound: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ ...baseRound, status: 'DRAFT' }),
+      },
+      examRoundParticipant: { findUnique: findParticipant },
+    };
+    await expect(
+      new GetExamRoundDetailUseCase(prisma as never).execute(
+        'r1',
+        'stu-1',
+        UserRole.STUDENT,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(findParticipant).not.toHaveBeenCalled();
+  });
+
   it('chặn 403 NOT_IN_ROUND nếu sinh viên không thuộc danh sách kỳ thi (Issue #23)', async () => {
     const prisma = {
       examRound: { findUnique: vi.fn().mockResolvedValue(baseRound) },

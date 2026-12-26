@@ -86,6 +86,10 @@ export class ItemBankController {
       : 10;
     const offset = (pageNum - 1) * limitNum;
 
+    if (user?.role === UserRole.TEACHER && status === ItemStatus.AI_REJECTED) {
+      return { data: [], total: 0 };
+    }
+
     const visibleIds =
       this.access && user?.role === UserRole.TEACHER
         ? await this.access.allowedIds(user.sub)
@@ -130,8 +134,8 @@ export class ItemBankController {
     if (
       !this.access &&
       user?.role === UserRole.TEACHER &&
-      item.reviewerId !== user.sub &&
-      item.confirmerId !== user.sub
+      (item.status === ItemStatus.AI_REJECTED ||
+        (item.reviewerId !== user.sub && item.confirmerId !== user.sub))
     ) {
       throw new ForbiddenException({
         code: ErrorCode.NOT_ASSIGNED,
