@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
+import { ExamRoundStatus } from '@apt/shared-types';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { RedisSessionCacheService } from '../../infrastructure/cache/redis-session-cache.service';
@@ -55,6 +56,10 @@ export class GetCurrentRoundSessionUseCase {
       where: { id: roundId },
     });
     if (!round) {
+      throw new NotFoundException('Không tìm thấy kỳ thi');
+    }
+
+    if (round.status === ExamRoundStatus.DRAFT) {
       throw new NotFoundException('Không tìm thấy kỳ thi');
     }
 

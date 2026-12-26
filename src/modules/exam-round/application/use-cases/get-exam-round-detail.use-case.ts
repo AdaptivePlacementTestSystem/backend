@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { UserRole } from '../../../auth/domain/enums/user-role.enum';
-import { ErrorCode } from '@apt/shared-types';
+import { ErrorCode, ExamRoundStatus } from '@apt/shared-types';
 
 export interface ExamRoundDetailDto {
   id: string;
@@ -44,6 +44,13 @@ export class GetExamRoundDetailUseCase {
     });
 
     if (!round) {
+      throw new NotFoundException('Không tìm thấy kỳ thi');
+    }
+
+    if (
+      userRole === UserRole.STUDENT &&
+      round.status === ExamRoundStatus.DRAFT
+    ) {
       throw new NotFoundException('Không tìm thấy kỳ thi');
     }
 

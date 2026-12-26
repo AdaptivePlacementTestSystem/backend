@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../../../../../shared/prisma/prisma.service';
 import { ReviewItemDetailDto, OptionMap } from '../../dto/teacher-review.dto';
 import { ErrorCode, ItemStatus, ReviewAction } from '@apt/shared-types';
+import { mapSoftFlags } from './batch-review-helper';
 
 @Injectable()
 export class GetBatchItemsForConfirmUseCase {
@@ -44,6 +45,7 @@ export class GetBatchItemsForConfirmUseCase {
         OR: [
           { status: ItemStatus.FIRST_APPROVED },
           { status: ItemStatus.SECOND_APPROVED },
+          { status: ItemStatus.FINAL_APPROVED },
           {
             status: ItemStatus.REJECTED,
             secondReview: { path: ['action'], equals: ReviewAction.REMOVE },
@@ -60,6 +62,7 @@ export class GetBatchItemsForConfirmUseCase {
           },
         },
         checkResults: {
+          where: { level: 'SOFT' },
           select: {
             level: true,
             reasonCodes: true,
@@ -73,9 +76,13 @@ export class GetBatchItemsForConfirmUseCase {
     });
 
     if (items.length === 0) {
-      throw new NotFoundException(
-        'Lô câu hỏi này chưa có câu hỏi nào cần xác nhận',
-      );
+      return {
+        batchId: batch.id,
+        batchName: batch.name || `Lô ${batch.id.slice(0, 8)}`,
+        totalCount: 0,
+        decidedCount: 0,
+        items: [],
+      };
     }
 
     let decidedCount = 0;
@@ -119,11 +126,7 @@ export class GetBatchItemsForConfirmUseCase {
             }
           : null,
         hasEdited: Boolean(originalSnapshot),
-        flags: item.checkResults.map((cr) => ({
-          level: cr.level,
-          reasonCodes: cr.reasonCodes,
-          suspectedDuplicateId: cr.suspectedDuplicateId,
-        })),
+        flags: mapSoftFlags(item.checkResults ?? []),
       };
     });
 

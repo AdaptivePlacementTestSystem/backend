@@ -10,7 +10,7 @@ export class TeacherItemAccess {
     const items = await this.prisma.item.findMany({
       where: {
         OR: [
-          { reviewerId: userId },
+          { reviewerId: userId, status: { not: 'AI_REJECTED' } },
           {
             batch: { confirmerId: userId },
             status: {
@@ -33,6 +33,7 @@ export class TeacherItemAccess {
         where: {
           itemId: { in: ownIds },
           suspectedDuplicateId: itemId,
+          suspectedDuplicate: { status: { not: 'AI_REJECTED' } },
         },
         select: { id: true },
       });

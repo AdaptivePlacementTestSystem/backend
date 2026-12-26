@@ -193,8 +193,10 @@ export class ReviewItemUseCase {
         },
       });
 
-      // 3. WP-6.1: Chốt lô -> READY_TO_FINALIZE nếu có SECOND_APPROVED, ngược lại DONE
-      batchFinalized = await finalizeBatchIfNoPending(tx, item.batchId, itemId);
+      // 3. WP-6.1: Chỉ chốt lô khi REJECT (APPROVE tạo câu FIRST_APPROVED nên không chốt lô)
+      if (action === 'REJECT') {
+        batchFinalized = await finalizeBatchIfNoPending(tx, item.batchId);
+      }
     });
 
     return {

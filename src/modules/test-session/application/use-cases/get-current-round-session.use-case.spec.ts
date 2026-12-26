@@ -74,6 +74,18 @@ describe('GetCurrentRoundSessionUseCase', () => {
     );
   });
 
+  it('S-M1: quăng NotFoundException nếu kỳ thi đang ở trạng thái DRAFT', async () => {
+    prisma.examRound.findUnique.mockResolvedValue({
+      id: 'round-draft',
+      status: 'DRAFT',
+    });
+
+    await expect(useCase.execute('round-draft', 'student-1')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.examRoundParticipant.findUnique).not.toHaveBeenCalled();
+  });
+
   it('quăng ForbiddenException nếu sinh viên không thuộc danh sách thí sinh', async () => {
     prisma.examRound.findUnique.mockResolvedValue({ id: 'round-1' });
     prisma.examRoundParticipant.findUnique.mockResolvedValue(null);

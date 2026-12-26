@@ -15,6 +15,7 @@ export class GetTeacherReviewTasksUseCase {
     const items = await this.prisma.item.findMany({
       where: {
         reviewerId: teacherId,
+        status: { not: ItemStatus.AI_REJECTED },
       },
       include: {
         batch: {

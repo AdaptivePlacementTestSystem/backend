@@ -29,7 +29,8 @@ describe('ResumeSessionUseCase', () => {
     };
     prisma = {
       testSession: {
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn(),
       },
     };
     configService = {
@@ -140,9 +141,12 @@ describe('ResumeSessionUseCase', () => {
     });
 
     const result = await useCase.execute('s-expired-abandoned');
-    expect(prisma.testSession.update).toHaveBeenCalledWith(
+    expect(prisma.testSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 's-expired-abandoned' },
+        where: {
+          id: 's-expired-abandoned',
+          status: SessionStatus.IN_PROGRESS,
+        },
         data: expect.objectContaining({
           status: SessionStatus.ABANDONED,
           stoppingReason: StoppingReason.TIMEOUT,

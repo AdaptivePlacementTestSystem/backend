@@ -15,7 +15,8 @@ describe('SessionCleanupService', () => {
   beforeEach(() => {
     prisma = {
       testSession: {
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUnique: vi.fn(),
       },
     };
     configService = {
@@ -50,7 +51,7 @@ describe('SessionCleanupService', () => {
 
     expect(res.isExpired).toBe(false);
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
-    expect(prisma.testSession.update).not.toHaveBeenCalled();
+    expect(prisma.testSession.updateMany).not.toHaveBeenCalled();
   });
 
   it('trả về isExpired: false nếu phiên IN_PROGRESS và còn trong thời hạn', async () => {
@@ -106,8 +107,8 @@ describe('SessionCleanupService', () => {
     expect(res.isExpired).toBe(true);
     expect(res.status).toBe(SessionStatus.ABANDONED);
     expect(res.stoppingReason).toBe(StoppingReason.TIMEOUT);
-    expect(prisma.testSession.update).toHaveBeenCalledWith({
-      where: { id: 'session-2' },
+    expect(prisma.testSession.updateMany).toHaveBeenCalledWith({
+      where: { id: 'session-2', status: SessionStatus.IN_PROGRESS },
       data: expect.objectContaining({
         status: SessionStatus.ABANDONED,
         stoppingReason: StoppingReason.TIMEOUT,
@@ -115,6 +116,28 @@ describe('SessionCleanupService', () => {
     });
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
     expect(cacheService.deleteState).toHaveBeenCalledWith('session-2');
+  });
+
+  it('khi updateMany count === 0 (race condition): đọc lại trạng thái DB và không xóa cache', async () => {
+    prisma.testSession.updateMany.mockResolvedValue({ count: 0 });
+    prisma.testSession.findUnique.mockResolvedValue({
+      status: SessionStatus.COMPLETED,
+      stoppingReason: StoppingReason.SE_THRESHOLD,
+    });
+
+    const res = await service.cleanupIfExpired({
+      id: 'session-race',
+      status: SessionStatus.IN_PROGRESS,
+      expiresAt: new Date(Date.now() - 1000 * 120),
+      responses: [{ thetaAfter: -0.1, seAfter: 0.65 }],
+    });
+
+    expect(res).toEqual({
+      isExpired: true,
+      status: SessionStatus.COMPLETED,
+      stoppingReason: StoppingReason.SE_THRESHOLD,
+    });
+    expect(cacheService.deleteState).not.toHaveBeenCalled();
   });
 
   it('ignoreGracePeriod: true chốt ngay tại thời điểm hết giờ dù chưa qua grace 60s (Issue #22)', async () => {
@@ -154,7 +177,7 @@ describe('SessionCleanupService', () => {
 
     expect(res.isExpired).toBe(false);
     expect(computeResultUseCase.execute).not.toHaveBeenCalled();
-    expect(prisma.testSession.update).not.toHaveBeenCalled();
+    expect(prisma.testSession.updateMany).not.toHaveBeenCalled();
   });
 
   it('fallback thetaInit và priorSD = sqrt(priorVariance) khi lastResponse thiếu thetaAfter/seAfter (không dùng 0.35)', async () => {

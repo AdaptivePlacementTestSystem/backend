@@ -21,7 +21,10 @@ import {
   ErrorCode,
 } from '@apt/shared-types';
 import * as crypto from 'crypto';
-import { lockAndAssertBatchInReview } from './batch-review-helper';
+import {
+  lockAndAssertBatchInReview,
+  mapSoftFlags,
+} from './batch-review-helper';
 import { contentFingerprint } from '../../../../item-generation/domain/content-fingerprint';
 import { classifySimilarity } from '../../../../item-generation/domain/text-similarity';
 import { readT2Thresholds } from '../../../../item-generation/domain/duplicate-config';
@@ -78,7 +81,6 @@ export class EditItemUseCase {
       include: {
         batch: { select: { id: true, status: true, source: true } },
         explanation: true,
-        checkResults: true,
       },
     });
 
@@ -329,7 +331,16 @@ export class EditItemUseCase {
     const [updated, refreshedExplanation] = await Promise.all([
       this.prisma.item.findUniqueOrThrow({
         where: { id: itemId },
-        include: { checkResults: true },
+        include: {
+          checkResults: {
+            where: { level: 'SOFT' },
+            select: {
+              level: true,
+              reasonCodes: true,
+              suspectedDuplicateId: true,
+            },
+          },
+        },
       }),
       this.prisma.explanation.findUnique({ where: { itemId } }),
     ]);
@@ -353,11 +364,7 @@ export class EditItemUseCase {
         originalSnapshot,
       },
       hasEdited: true,
-      flags: (updated.checkResults ?? []).map((cr) => ({
-        level: cr.level,
-        reasonCodes: cr.reasonCodes,
-        suspectedDuplicateId: cr.suspectedDuplicateId,
-      })),
+      flags: mapSoftFlags(updated.checkResults ?? []),
     };
   }
 }

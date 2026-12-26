@@ -527,6 +527,7 @@ export class TestSessionController {
       currentItem: result.currentItem
         ? this.formatItemForStudent(result.currentItem)
         : null,
+      state: this.sanitizeResumeState(result.state),
     };
   }
 
@@ -575,5 +576,34 @@ export class TestSessionController {
       skill: item.skill,
       cefrTarget: item.cefrTarget,
     };
+  }
+
+  /**
+   * S-C1: Không để lộ theta, se, lastSkillPicked hoặc raw itemsAdministered khi resume.
+   */
+  private sanitizeResumeState(
+    raw: Record<string, unknown> | null | undefined,
+  ): Record<string, unknown> {
+    if (!raw || typeof raw !== 'object') {
+      return {};
+    }
+    const sanitized: Record<string, unknown> = {
+      state: raw.state,
+    };
+    if (raw.currentItemId !== undefined) {
+      sanitized.currentItemId = raw.currentItemId;
+    }
+    if (Array.isArray(raw.itemsAdministered)) {
+      sanitized.itemCount = raw.itemsAdministered.length;
+    } else if (typeof raw.itemCount === 'number') {
+      sanitized.itemCount = raw.itemCount;
+    }
+    if (raw.lastUpdated !== undefined) {
+      sanitized.lastUpdated = raw.lastUpdated;
+    }
+    if (raw.stoppingReason !== undefined) {
+      sanitized.stoppingReason = raw.stoppingReason;
+    }
+    return sanitized;
   }
 }

@@ -22,7 +22,7 @@ describe('GetSessionResultUseCase', () => {
     prisma = {
       testSession: {
         findUnique: vi.fn(),
-        update: vi.fn().mockResolvedValue({}),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       languageProfile: {
         findUnique: vi.fn(),
@@ -263,8 +263,8 @@ describe('GetSessionResultUseCase', () => {
       useCaseWithCleanup.execute('session-1', 'student-1', UserRole.STUDENT),
     ).rejects.toThrow(BadRequestException);
 
-    expect(prisma.testSession.update).toHaveBeenCalledWith({
-      where: { id: 'session-1' },
+    expect(prisma.testSession.updateMany).toHaveBeenCalledWith({
+      where: { id: 'session-1', status: SessionStatus.IN_PROGRESS },
       data: expect.objectContaining({
         status: SessionStatus.ABANDONED,
         stoppingReason: StoppingReason.TIMEOUT,

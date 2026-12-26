@@ -11,7 +11,7 @@ describe('quyền xem câu của GV', () => {
       expect.objectContaining({
         where: {
           OR: [
-            { reviewerId: 'me' },
+            { reviewerId: 'me', status: { not: 'AI_REJECTED' } },
             {
               batch: { confirmerId: 'me' },
               status: {
@@ -43,6 +43,7 @@ describe('quyền xem câu của GV', () => {
       where: {
         itemId: { in: ['own-a'] },
         suspectedDuplicateId: 'dup-item-1',
+        suspectedDuplicate: { status: { not: 'AI_REJECTED' } },
       },
       select: { id: true },
     });

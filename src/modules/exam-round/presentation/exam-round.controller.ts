@@ -171,7 +171,7 @@ export class ExamRoundController {
   @Get(':id')
   @ApiBearerAuth()
   @ApiOkResponse({ type: ExamRoundDetailResponseDto })
-  @Roles(UserRole.STUDENT, UserRole.TEACHER, UserRole.ADMIN)
+  @Roles(UserRole.STUDENT, UserRole.ADMIN)
   async getExamRoundDetail(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtPayload,
