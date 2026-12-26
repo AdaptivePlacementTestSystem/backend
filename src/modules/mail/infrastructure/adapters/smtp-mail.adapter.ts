@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
-import { IMailPort, SendMailOptions } from '../../domain/ports/mail.port';
+import {
+  AcademicAdviceMailParams,
+  IMailPort,
+  SendMailOptions,
+} from '../../domain/ports/mail.port';
 
 /** Escape ký tự HTML để dữ liệu người dùng không chèn được thẻ vào email. */
 export function escapeHtml(value: string): string {
@@ -65,6 +69,7 @@ export class SmtpMailAdapter implements IMailPort {
     await this.transporter.sendMail({
       from: this.from,
       to: options.to,
+      replyTo: options.replyTo,
       subject: options.subject,
       text: options.text,
       html: options.html,
@@ -302,6 +307,89 @@ export class SmtpMailAdapter implements IMailPort {
     return this.sendMail({
       to: email,
       subject,
+      text: textLines.join('\n'),
+      html,
+    });
+  }
+
+  async sendAcademicAdvice(params: AcademicAdviceMailParams): Promise<boolean> {
+    const safeStudentName = escapeHtml(params.studentName);
+    const safeStudentCode = escapeHtml(params.studentCode);
+    const safeSenderName = escapeHtml(params.senderName);
+    const safeSenderRole = escapeHtml(params.senderRoleLabel);
+    const safeSenderEmail = params.senderEmail
+      ? escapeHtml(params.senderEmail)
+      : undefined;
+    const safeMessageHtml = escapeHtml(params.message).replace(
+      /\r?\n/g,
+      '<br />',
+    );
+    const safeSubject = params.subject.trim();
+    const subjectLine = safeSubject.startsWith('[')
+      ? safeSubject
+      : `[Tư vấn học thuật] ${safeSubject}`;
+
+    const summaryBlock = params.latestSummary
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eff4ff;border:1px solid #dbe1ff;border-radius:12px;margin:0 0 18px;">
+          <tr>
+            <td style="padding:14px 18px;font-size:13px;line-height:20px;color:#434655;">
+              <div style="font-size:11px;font-weight:700;color:#003ea8;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:6px;">
+                Kết quả đánh giá gần nhất
+              </div>
+              <div>
+                Trình độ CEFR: <strong style="color:#0b1c30;">${escapeHtml(params.latestSummary.cefrLabel)}</strong>
+                &nbsp;•&nbsp;
+                Năng lực Rasch: <strong style="color:#0b1c30;">θ = ${params.latestSummary.theta >= 0 ? '+' : ''}${params.latestSummary.theta.toFixed(2)} (±${params.latestSummary.standardError.toFixed(2)})</strong>
+              </div>
+            </td>
+          </tr>
+        </table>`
+      : '';
+
+    const html = this.wrapEmailLayout({
+      badge: 'Tư vấn học thuật',
+      title: safeSubject,
+      preheader: `Thư tư vấn học thuật từ ${params.senderName} (${params.senderRoleLabel}).`,
+      bodyHtml: `
+        <p style="margin:0 0 12px;">
+          Xin chào <strong>${safeStudentName}</strong>
+          <span style="color:#434655;font-size:13px;">(MSSV: ${safeStudentCode})</span>,
+        </p>
+        ${summaryBlock}
+        <div style="margin:0 0 20px;padding:16px 18px;background-color:#f8f9ff;border-left:3px solid #2563eb;border-radius:0 10px 10px 0;color:#0b1c30;font-size:14px;line-height:22px;">
+          ${safeMessageHtml}
+        </div>
+        <div style="margin:0;padding-top:12px;border-top:1px solid #e5e7eb;font-size:13px;line-height:20px;color:#434655;">
+          Người gửi: <strong style="color:#0b1c30;">${safeSenderName}</strong> (${safeSenderRole})${
+            safeSenderEmail
+              ? `<br />Email liên hệ: <a href="mailto:${safeSenderEmail}" style="color:#2563eb;text-decoration:none;">${safeSenderEmail}</a>`
+              : ''
+          }
+        </div>
+      `,
+    });
+
+    const textLines = [
+      `Xin chào ${params.studentName} (MSSV: ${params.studentCode}),`,
+      '',
+      ...(params.latestSummary
+        ? [
+            `Kết quả gần nhất: CEFR ${params.latestSummary.cefrLabel} | θ = ${params.latestSummary.theta >= 0 ? '+' : ''}${params.latestSummary.theta.toFixed(2)} (±${params.latestSummary.standardError.toFixed(2)})`,
+            '',
+          ]
+        : []),
+      params.message,
+      '',
+      `Người gửi: ${params.senderName} (${params.senderRoleLabel})`,
+      ...(params.senderEmail ? [`Email liên hệ: ${params.senderEmail}`] : []),
+      '',
+      'Adaptive Placement Test System',
+    ];
+
+    return this.sendMail({
+      to: params.to,
+      replyTo: params.senderEmail,
+      subject: subjectLine,
       text: textLines.join('\n'),
       html,
     });

@@ -267,7 +267,7 @@ export class ExamRoundController {
     res.setHeader('Content-Type', result.contentType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${result.filename}"`,
+      `attachment; filename="${result.filename}"; filename*=UTF-8''${encodeURIComponent(result.filename)}`,
     );
     return res.send(result.data);
   }

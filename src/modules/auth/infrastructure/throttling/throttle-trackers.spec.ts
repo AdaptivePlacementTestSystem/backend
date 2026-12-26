@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  adviceTracker,
   forgotPasswordTracker,
   ipTracker,
   loginTracker,
@@ -43,5 +44,12 @@ describe('throttle trackers', () => {
       '5.6.7.8',
     );
     expect(ipTracker({})).toBe('unknown');
+  });
+
+  it('advice: khóa theo user.sub và fallback sang IP nếu chưa đăng nhập', () => {
+    expect(adviceTracker({ ip: '1.2.3.4', user: { sub: 'teacher-1' } })).toBe(
+      'user:teacher-1',
+    );
+    expect(adviceTracker({ ip: '1.2.3.4' })).toBe('1.2.3.4');
   });
 });

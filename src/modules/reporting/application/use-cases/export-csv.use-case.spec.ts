@@ -45,7 +45,9 @@ describe('ExportCsvUseCase', () => {
     expect(content).toContain("'@SV001");
     expect(content).toContain("'=SUM(A1:A10)");
     expect(content).toContain("'-malicious@test.com");
-    expect(filename).toContain('placement-test-report-toan-he-thong-profiles-');
+    expect(filename).toMatch(
+      /^bao-cao-ho-so-sinh-vien-toan-he-thong-\d{8}-\d{4}\.csv$/,
+    );
   });
 
   it('xuất loại distribution: trả về phân phối CEFR theo chuẩn', async () => {

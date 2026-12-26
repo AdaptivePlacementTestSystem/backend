@@ -8,6 +8,11 @@ import { PrismaService } from '../../../../shared/prisma/prisma.service';
 import { ParticipantsQueryDto } from '../dto/participants-query.dto';
 import { Workbook } from 'exceljs';
 import { isUUID } from 'class-validator';
+import {
+  formatExportTimestamp,
+  participantStatusSlug,
+  slugifyFilenamePart,
+} from '../../../../shared/utils/export-filename.util';
 
 type Row = {
   studentId: string;
@@ -58,11 +63,11 @@ export class ListRoundParticipantsUseCase {
     const search = query.q?.trim()
       ? `%${query.q.trim().replace(/[\\%_]/g, '\\$&')}%`
       : null;
-    const rows = await this.prisma.$transaction(
+    const { roundName, rows } = await this.prisma.$transaction(
       async (tx) => {
         const round = await tx.examRound.findUnique({ where: { id: roundId } });
         if (!round) throw new NotFoundException('Không tìm thấy kỳ thi');
-        return tx.$queryRaw<Row[]>(Prisma.sql`
+        const queriedRows = await tx.$queryRaw<Row[]>(Prisma.sql`
         SELECT u.id AS "studentId", sp.student_code AS "studentCode", u.full_name AS "fullName", p.note,
           COALESCE(s.status::text, 'NOT_STARTED') AS status, s.id AS "sessionId",
           s.started_at AS "startedAt", s.completed_at AS "completedAt", s.expires_at AS "expiresAt",
@@ -77,9 +82,19 @@ export class ListRoundParticipantsUseCase {
           ${query.status ? Prisma.sql`AND COALESCE(s.status::text, 'NOT_STARTED') = ${query.status}` : Prisma.empty}
           ${ids.length ? Prisma.sql`AND u.id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.empty}
         ORDER BY sp.student_code ASC NULLS LAST, u.id ASC`);
+        return { roundName: round.name ?? 'ky-thi', rows: queriedRows };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+    const roundSlug = slugifyFilenamePart(roundName, 'ky-thi');
+    const statusSlug = participantStatusSlug(query.status);
+    const timestamp = formatExportTimestamp();
+    const baseFilename = [
+      'ket-qua-thi-sinh',
+      roundSlug,
+      ...(statusSlug ? [statusSlug] : []),
+      timestamp,
+    ].join('-');
     const headers = [
       'MSSV',
       'Họ tên',
@@ -106,7 +121,7 @@ export class ListRoundParticipantsUseCase {
       return {
         contentType:
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        filename: 'participants.xlsx',
+        filename: `${baseFilename}.xlsx`,
         data: Buffer.from(await workbook.xlsx.writeBuffer()),
       };
     }
@@ -117,7 +132,7 @@ export class ListRoundParticipantsUseCase {
     };
     return {
       contentType: 'text/csv; charset=utf-8',
-      filename: 'participants.csv',
+      filename: `${baseFilename}.csv`,
       data: Buffer.from(
         '\uFEFF' +
           [headers, ...values]

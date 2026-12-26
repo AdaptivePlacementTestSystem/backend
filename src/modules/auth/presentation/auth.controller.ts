@@ -66,7 +66,7 @@ export class AuthController {
   @Post('login')
   @ApiOkResponse({ type: AuthResponseDto })
   @UseGuards(AuthThrottlerGuard)
-  @SkipThrottle({ forgot: true, reset: true })
+  @SkipThrottle({ forgot: true, reset: true, advice: true })
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
@@ -118,7 +118,7 @@ export class AuthController {
   @Post('forgot-password')
   @ApiAcceptedResponse({ type: ForgotPasswordResponseDto })
   @UseGuards(AuthThrottlerGuard)
-  @SkipThrottle({ login: true, reset: true })
+  @SkipThrottle({ login: true, reset: true, advice: true })
   @HttpCode(HttpStatus.ACCEPTED)
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
@@ -129,7 +129,7 @@ export class AuthController {
   @Post('reset-password')
   @ApiNoContentResponse()
   @UseGuards(AuthThrottlerGuard)
-  @SkipThrottle({ login: true, forgot: true })
+  @SkipThrottle({ login: true, forgot: true, advice: true })
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<void> {
     await this.resetPasswordUseCase.execute(dto);

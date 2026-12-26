@@ -260,6 +260,11 @@
     "contract": "documented"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/placement-profiles/{studentCode}/advice",
+    "contract": "documented"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/placement-profiles/{studentCode}/eduz-export",
     "contract": "documented"
@@ -267,6 +272,11 @@
   {
     "method": "GET",
     "path": "/api/v1/placement-profiles/{studentCode}/history",
+    "contract": "documented"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/placement-profiles/{studentCode}/pdf",
     "contract": "documented"
   },
   {

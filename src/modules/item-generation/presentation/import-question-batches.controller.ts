@@ -53,7 +53,7 @@ export class ImportQuestionBatchesController {
     );
     response.setHeader(
       'Content-Disposition',
-      'attachment; filename="question-import-template.xlsx"',
+      'attachment; filename="mau-import-ngan-hang-cau-hoi.xlsx"; filename*=UTF-8\'\'mau-import-ngan-hang-cau-hoi.xlsx',
     );
     response.setHeader('Cache-Control', 'no-store');
     response.send(buffer);

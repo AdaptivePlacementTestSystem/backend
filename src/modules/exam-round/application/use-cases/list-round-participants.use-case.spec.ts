@@ -109,12 +109,14 @@ describe('ListRoundParticipantsUseCase', () => {
       status: 'COMPLETED',
       studentIds: '11111111-1111-4111-8111-111111111111',
     });
-    expect(csv.filename).toBe('participants.csv');
+    expect(csv.filename).toMatch(
+      /^ket-qua-thi-sinh-.+-hoan-thanh-\d{8}-\d{4}\.csv$/,
+    );
     expect(csv.data.toString('utf8')).toContain("'=HYPERLINK");
 
     tx.$queryRaw.mockResolvedValueOnce(sampleRows);
     const xlsx = await useCase.export('r1', { format: 'xlsx' });
-    expect(xlsx.filename).toBe('participants.xlsx');
+    expect(xlsx.filename).toMatch(/^ket-qua-thi-sinh-.+-\d{8}-\d{4}\.xlsx$/);
     expect(xlsx.data.byteLength).toBeGreaterThan(0);
   });
 });
