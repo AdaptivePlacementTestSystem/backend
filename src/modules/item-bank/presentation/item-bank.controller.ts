@@ -1,4 +1,5 @@
 ﻿import {
+  BadRequestException,
   Controller,
   ForbiddenException,
   Get,
@@ -64,6 +65,19 @@ export class ItemBankController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
+    if (status && !Object.values<string>(ItemStatus).includes(status)) {
+      throw new BadRequestException('Trạng thái câu hỏi không hợp lệ');
+    }
+    if (skill && !Object.values<string>(Skill).includes(skill)) {
+      throw new BadRequestException('Kỹ năng không hợp lệ');
+    }
+    if (cefr && !Object.values<string>(CEFRLevel).includes(cefr)) {
+      throw new BadRequestException('Mức CEFR không hợp lệ');
+    }
+    if (source && !Object.values<string>(ItemBatchSource).includes(source)) {
+      throw new BadRequestException('Nguồn câu hỏi không hợp lệ');
+    }
+
     const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
     // Cap limit 1..100 (mặc định 10) để chặn truy vấn quá lớn từ client (SRS X).
     const parsedLimit = parseInt(limit ?? '', 10);
@@ -80,10 +94,10 @@ export class ItemBankController {
       !this.access && user?.role === UserRole.TEACHER ? user.sub : undefined;
 
     const result = await this.itemService.listItems({
-      status,
-      skill,
-      cefrTarget: cefr,
-      source,
+      status: status || undefined,
+      skill: skill || undefined,
+      cefrTarget: cefr || undefined,
+      source: source || undefined,
       q: q?.trim() || undefined,
       visibleIds,
       assignedTeacherId,
