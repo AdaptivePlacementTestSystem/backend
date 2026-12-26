@@ -57,9 +57,9 @@ export class FinalCheckBatchUseCase {
       select: { id: true, approvedAt: true },
     });
     try {
+      await this.answer.execute(batchId, 'C3');
       const semantic = await this.semantic.execute(batchId, 'C3');
       if (semantic.skipped) throw new Error('T3_UNAVAILABLE');
-      await this.answer.execute(batchId, 'C3');
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'UNKNOWN';
       this.logger.error(
@@ -149,6 +149,7 @@ export class FinalCheckBatchUseCase {
         for (const o of others)
           if (o.contentHash && !seenHash.has(o.contentHash))
             seenHash.set(o.contentHash, o.id);
+        const t2SoftIds = new Set<string>();
         for (const item of items) {
           const codes = validateCandidate({
             content: item.content,
@@ -175,7 +176,7 @@ export class FinalCheckBatchUseCase {
             similar &&
             score >= readT2Thresholds().soft &&
             item.contentHash
-          )
+          ) {
             await tx.itemCheckResult.create({
               data: {
                 itemId: item.id,
@@ -186,6 +187,8 @@ export class FinalCheckBatchUseCase {
                 suspectedDuplicateId: similar.id,
               },
             });
+            t2SoftIds.add(item.id);
+          }
           if (codes.length)
             hard.push({
               id: item.id,
@@ -249,6 +252,26 @@ export class FinalCheckBatchUseCase {
               suspectedDuplicateId: r.suspectedDuplicateId,
             })),
           });
+        const passedIds = passed.map((i) => i.id);
+        const c3Soft = passedIds.length
+          ? await tx.itemCheckResult.findMany({
+              where: {
+                itemId: { in: passedIds },
+                checkpoint: 'C3',
+                level: 'SOFT',
+              },
+              select: { itemId: true, contentHash: true },
+            })
+          : [];
+        const softFlaggedIds = new Set<string>(latest.keys());
+        for (const id of passedIds) {
+          if (t2SoftIds.has(id)) softFlaggedIds.add(id);
+        }
+        for (const r of c3Soft) {
+          if (r.contentHash === currentHashes.get(r.itemId)) {
+            softFlaggedIds.add(r.itemId);
+          }
+        }
         await tx.itemBatch.update({
           where: { id: batchId },
           data: { status: 'FINAL_CHECKED' },
@@ -257,7 +280,7 @@ export class FinalCheckBatchUseCase {
           status: 'FINAL_CHECKED' as const,
           checked: items.length,
           hardRejected: hard.length,
-          softFlagged: latest.size,
+          softFlagged: softFlaggedIds.size,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

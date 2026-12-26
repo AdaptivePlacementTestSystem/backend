@@ -196,4 +196,85 @@ describe('FinalCheckBatchUseCase', () => {
     const res = await useCase.execute('b1');
     expect(res.hardRejected).toBe(0);
   });
+
+  it('ADM-C1: chạy G5 (answer) trước T3 (semantic) tại C3 để cờ T3 có checkedAt >= marker', async () => {
+    const { useCase, semantic, answer } = createMocks();
+    const order: string[] = [];
+    answer.execute.mockImplementationOnce(async () => {
+      order.push('answer');
+      return { flagged: 0 };
+    });
+    semantic.execute.mockImplementationOnce(async () => {
+      order.push('semantic');
+      return { skipped: false };
+    });
+
+    await useCase.execute('b1');
+
+    expect(order).toEqual(['answer', 'semantic']);
+    expect(answer.execute).toHaveBeenCalledWith('b1', 'C3');
+    expect(semantic.execute).toHaveBeenCalledWith('b1', 'C3');
+  });
+
+  it('ADM-L1: softFlagged đếm đủ cờ mềm T2, T3, G5 tại C3 trên câu passed và loại trừ câu AI_REJECTED', async () => {
+    const { useCase, tx, validItem } = createMocks();
+    const itemT2 = {
+      ...validItem,
+      id: '11111111-1111-4111-8111-111111111111',
+      content: 'First unique valid question for near duplicate check.',
+      contentHash: 'hash-t2',
+    };
+    const itemT3 = {
+      ...validItem,
+      id: '22222222-2222-4222-8222-222222222222',
+      content: 'Second unique valid question for semantic duplicate check.',
+      contentHash: 'hash-t3',
+    };
+    const itemG5 = {
+      ...validItem,
+      id: '33333333-3333-4333-8333-333333333333',
+      content: 'Third unique valid question for independent answer check.',
+      contentHash: 'hash-g5',
+    };
+    const itemHard = {
+      ...validItem,
+      id: '44444444-4444-4444-8444-444444444444',
+      content: 'Fourth question that hits hard duplicate threshold.',
+      contentHash: 'hash-hard',
+    };
+
+    tx.item.findMany
+      .mockResolvedValueOnce([itemT2, itemT3, itemG5, itemHard])
+      .mockResolvedValueOnce([]);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'dup-t2', score: 0.7 }])
+      .mockResolvedValueOnce([{ id: 'other-2', score: 0.2 }])
+      .mockResolvedValueOnce([{ id: 'other-3', score: 0.2 }])
+      .mockResolvedValueOnce([{ id: 'dup-hard', score: 0.9 }]);
+    tx.itemCheckResult.findMany
+      .mockResolvedValueOnce([]) // không có cờ carried-over từ C1/C2
+      .mockResolvedValueOnce([
+        // cờ T3 và G5 sinh ở C3 (kèm 1 cờ của câu hard không được đếm)
+        { itemId: itemT3.id, contentHash: 'hash-t3' },
+        { itemId: itemG5.id, contentHash: 'hash-g5' },
+        { itemId: itemHard.id, contentHash: 'hash-hard' },
+      ]);
+
+    const res = await useCase.execute('b1');
+
+    expect(res).toEqual({
+      status: 'FINAL_CHECKED',
+      checked: 4,
+      hardRejected: 1,
+      softFlagged: 3,
+    });
+    expect(tx.itemCheckResult.findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        itemId: { in: [itemT2.id, itemT3.id, itemG5.id] },
+        checkpoint: 'C3',
+        level: 'SOFT',
+      },
+      select: { itemId: true, contentHash: true },
+    });
+  });
 });
