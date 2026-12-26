@@ -2,6 +2,31 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ItemBatchSource, ItemBatchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../shared/prisma/prisma.service';
 
+function dueOf(value: Prisma.JsonValue | null | undefined): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const dueAt = (value as Record<string, unknown>).dueAt;
+  return typeof dueAt === 'string' && dueAt.trim() ? dueAt : null;
+}
+
+function updatedDueDatesOf(
+  details: Prisma.JsonValue | null | undefined,
+): { firstDueAt: string | null; secondDueAt: string | null } | null {
+  if (!details || typeof details !== 'object' || Array.isArray(details))
+    return null;
+  const next = (details as Record<string, unknown>).newDueDates;
+  if (!next || typeof next !== 'object' || Array.isArray(next)) return null;
+  const record = next as Record<string, unknown>;
+  const firstDueAt =
+    typeof record.firstDueAt === 'string' && record.firstDueAt.trim()
+      ? record.firstDueAt
+      : null;
+  const secondDueAt =
+    typeof record.secondDueAt === 'string' && record.secondDueAt.trim()
+      ? record.secondDueAt
+      : null;
+  return firstDueAt || secondDueAt ? { firstDueAt, secondDueAt } : null;
+}
+
 /** Chi tiết chỉ đọc để Admin theo dõi lô và trạng thái từng câu. */
 @Injectable()
 export class GetAdminBatchUseCase {
@@ -92,7 +117,7 @@ export class GetAdminBatchUseCase {
     });
     if (!batch) throw new NotFoundException('Không tìm thấy lô câu hỏi');
 
-    const [items, total, grouped, cancellations] =
+    const [items, total, grouped, reviewEvents] =
       await this.prisma.$transaction([
         this.prisma.item.findMany({
           where: { batchId },
@@ -139,12 +164,26 @@ export class GetAdminBatchUseCase {
           _count: { _all: true },
         }),
         this.prisma.itemReviewEvent.findMany({
-          where: { batchId, action: 'CANCEL_PENDING' },
-          select: { details: true },
+          where: {
+            batchId,
+            action: { in: ['CANCEL_PENDING', 'UPDATE_DUE_DATE'] },
+          },
+          select: { action: true, details: true },
+          orderBy: { createdAt: 'desc' },
         }),
       ]);
     const cancelledIds = new Set<string>();
-    for (const event of cancellations) {
+    let firstDueAt: string | null = null;
+    let secondDueAt: string | null = null;
+    for (const event of reviewEvents) {
+      if (event.action === 'UPDATE_DUE_DATE' && !firstDueAt && !secondDueAt) {
+        const updated = updatedDueDatesOf(event.details);
+        if (updated) {
+          firstDueAt = updated.firstDueAt;
+          secondDueAt = updated.secondDueAt;
+        }
+        continue;
+      }
       if (
         event.details &&
         typeof event.details === 'object' &&
@@ -154,8 +193,24 @@ export class GetAdminBatchUseCase {
         for (const id of event.details.itemIds)
           if (typeof id === 'string') cancelledIds.add(id);
     }
+    if (!firstDueAt || !secondDueAt) {
+      for (const item of items) {
+        if (!firstDueAt) firstDueAt = dueOf(item.firstReview);
+        if (!secondDueAt) secondDueAt = dueOf(item.secondReview);
+        if (firstDueAt && secondDueAt) break;
+      }
+    }
+    if ((!firstDueAt || !secondDueAt) && batch.confirmer) {
+      const assigned = await this.prisma.item.findFirst({
+        where: { batchId, reviewerId: { not: null } },
+        select: { firstReview: true, secondReview: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      if (!firstDueAt) firstDueAt = dueOf(assigned?.firstReview);
+      if (!secondDueAt) secondDueAt = dueOf(assigned?.secondReview);
+    }
     return {
-      batch,
+      batch: { ...batch, firstDueAt, secondDueAt },
       items: items.map((item) => ({
         ...item,
         confirmer: batch.confirmer,

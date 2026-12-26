@@ -58,6 +58,8 @@ const batchDetail = obj({
   aiCallLimit: num,
   createdAt: date,
   confirmer: nullable(person),
+  firstDueAt: nullable(date),
+  secondDueAt: nullable(date),
   jobs: arr(job),
 });
 const reviewJson: SchemaObject = {
