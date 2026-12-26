@@ -741,6 +741,16 @@
                           ],
                           "nullable": true
                         },
+                        "firstDueAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "secondDueAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
                         "jobs": {
                           "type": "array",
                           "items": {
@@ -782,6 +792,8 @@
                         "aiCallLimit",
                         "createdAt",
                         "confirmer",
+                        "firstDueAt",
+                        "secondDueAt",
                         "jobs"
                       ]
                     },
